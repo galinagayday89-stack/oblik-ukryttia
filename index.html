@@ -153,7 +153,10 @@ nav a.on{background:#5b7898;color:#fff}
 .ros li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .ros li:first-child{border-top:0}
 .ros li>svg{width:28px;height:28px;flex:none;color:light-dark(#a7adb6,#5d6775)}
-.ros li>span{flex:1}
+.ros li{flex-wrap:wrap}.ros li>span{flex:1}
+.pick{flex-basis:100%;display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px;padding:4px 0 4px 38px}
+.pick input{min-height:40px;padding:4px 10px}
+@media(max-width:600px){.pick{padding-left:0}}
 .seg{display:flex;gap:6px;flex:none}
 .seg button{min-height:42px;width:56px;padding:0;border-radius:11px;border:0;display:grid;place-items:center}
 .seg svg{width:22px;height:22px}
@@ -226,6 +229,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 36px;display:fl
 <div id="modal" class="modal" hidden><div class="box" id="mbox" role="dialog" aria-modal="true"></div></div>
 <div id="ask" class="modal" hidden><div class="box" role="alertdialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" hidden></div>
+<datalist id="whoList"><option value="мама"><option value="тато"><option value="бабуся"><option value="дідусь"><option value="старший брат"><option value="старша сестра"><option value="інший родич"><option value="опікун"></datalist>
 
 <script type="text/plain" id="gs">/* «Облік в укритті» — серверна частина для Google Таблиці.
    Створено © Галина Гайдай
@@ -239,7 +243,7 @@ const SH = { set: 'Налаштування', cls: 'Класи', al: 'Триво
 const HEAD = {
   cls: ['ID', 'Клас', 'Класний керівник', 'Укриття', 'Код доступу', 'Учні (кожен з нового рядка)'],
   al: ['ID', 'Дата', 'Початок', 'Відбій', 'Тривалість, хв', 'Примітка', 'Оголосив', 'start_ms', 'end_ms'],
-  mk: ['ID тривоги', 'Дата', 'Клас', 'Укриття', 'В укритті', 'Немає в школі', 'Забрали батьки', 'Не відмічено', 'Хто відмітив', 'Час відмітки', 'Дані', 'ID класу']
+  mk: ['ID тривоги', 'Дата', 'Клас', 'Укриття', 'В укритті', 'Немає в школі', 'Забрали батьки', 'Не відмічено', 'Хто відмітив', 'Час відмітки', 'Дані', 'ID класу', 'Забрали (час, хто)', 'Дані забраних']
 };
 const NOADM = { err: 'Доступно лише адміністратору' };
 
@@ -336,6 +340,7 @@ function ensure() {
   mk(SH.cls, HEAD.cls).getRange('E:E').setNumberFormat('@');
   const al = mk(SH.al, HEAD.al); al.getRange('B:D').setNumberFormat('@');
   const m = mk(SH.mk, HEAD.mk); m.getRange('B:B').setNumberFormat('@'); m.getRange('J:J').setNumberFormat('@');
+  if (m.getRange(1, 13).getValue() === '') m.getRange(1, 1, 1, HEAD.mk.length).setValues([HEAD.mk]).setFontWeight('bold');
   const d = ss.getSheetByName('Аркуш1') || ss.getSheetByName('Sheet1');
   if (d && ss.getSheets().length > 4 && d.getLastRow() === 0) ss.deleteSheet(d);
   cache.put('ensured', '1', 21600);
@@ -368,9 +373,9 @@ function alerts() {
 }
 function marks(tail) {
   let v;
-  if (tail) { const s = sh(SH.mk), n = s.getLastRow(); v = n < 2 ? [] : s.getRange(Math.max(2, n - tail + 1), 1, Math.min(tail, n - 1), 12).getValues(); }
+  if (tail) { const s = sh(SH.mk), n = s.getLastRow(); v = n < 2 ? [] : s.getRange(Math.max(2, n - tail + 1), 1, Math.min(tail, n - 1), 14).getValues(); }
   else v = rows(SH.mk);
-  return v.filter(r => r[0]).map(r => ({ aid: String(r[0]), cid: String(r[11]), loc: String(r[3]), by: String(r[8]), at: String(r[9]), att: json(r[10]) }));
+  return v.filter(r => r[0]).map(r => ({ aid: String(r[0]), cid: String(r[11]), loc: String(r[3]), by: String(r[8]), at: String(r[9]), att: json(r[10]), pick: json(r[13]) }));
 }
 function findRow(n, pred) {
   const v = sh(n).getDataRange().getValues();
@@ -422,7 +427,7 @@ function state(who) {
     A = al.filter(a => !a.end || a.start > lim);
   }
   const ids = new Set(A.map(a => a.id)), cids = new Set(C.map(c => c.id)), M = {};
-  mk.forEach(m => { if (!ids.has(m.aid) || !cids.has(m.cid)) return; (M[m.aid] = M[m.aid] || {})[m.cid] = { loc: m.loc, att: m.att, by: m.by, at: m.at }; });
+  mk.forEach(m => { if (!ids.has(m.aid) || !cids.has(m.cid)) return; (M[m.aid] = M[m.aid] || {})[m.cid] = { loc: m.loc, att: m.att, pick: m.pick, by: m.by, at: m.at }; });
   return {
     role: who.role, classId: who.classId || null, who: who.name || '',
     school: st.school, person: st.person, shelters: st.shelters,
@@ -445,9 +450,9 @@ const ACT = {
       const prev = today.map(a => mk.find(m => m.aid === a.id && m.cid === c.id)).find(Boolean);
       const att = {}, k = { p: 0, a: 0 };
       c.students.forEach(n => { const v = prev && prev.att[n] === 'a' ? 'a' : 'p'; att[n] = v; k[v]++; });
-      return [id, day, c.name, c.shelter || st.shelters[0] || '', k.p, k.a, 0, 0, 'Автоматично', '', JSON.stringify(att), c.id];
+      return [id, day, c.name, c.shelter || st.shelters[0] || '', k.p, k.a, 0, 0, 'Автоматично', '', JSON.stringify(att), c.id, '', '{}'];
     });
-    if (out.length) { const s = sh(SH.mk); s.getRange(s.getLastRow() + 1, 1, out.length, 12).setValues(out); }
+    if (out.length) { const s = sh(SH.mk); s.getRange(s.getLastRow() + 1, 1, out.length, 14).setValues(out); }
   },
   stop: function (q, who) {
     if (who.role !== 'admin') return { err: 'Відбій оголошує адміністратор' };
@@ -462,7 +467,14 @@ const ACT = {
     if (!c) return { err: 'Клас не знайдено' };
     const att = {}, k = { p: 0, a: 0, h: 0 };
     c.students.forEach(n => { const v = q.att && q.att[n]; if (v === 'p' || v === 'a' || v === 'h') { att[n] = v; k[v]++; } });
-    const row = [al.id, fd(al.start, 'dd.MM.yyyy'), c.name, String(q.loc || c.shelter || ''), k.p, k.a, k.h, c.students.length - k.p - k.a - k.h, who.name, fd(Date.now(), 'HH:mm'), JSON.stringify(att), c.id];
+    const pick = {}, txt = [];
+    c.students.forEach(n => {
+      if (att[n] !== 'h') return;
+      const p = (q.pick && q.pick[n]) || {}, t = /^\d{1,2}:\d{2}$/.test(String(p.t || '')) ? String(p.t) : '', w = String(p.w || '').trim().slice(0, 60);
+      pick[n] = { t: t, w: w };
+      txt.push(n + ' — ' + [t, w].filter(String).join(', '));
+    });
+    const row = [al.id, fd(al.start, 'dd.MM.yyyy'), c.name, String(q.loc || c.shelter || ''), k.p, k.a, k.h, c.students.length - k.p - k.a - k.h, who.name, fd(Date.now(), 'HH:mm'), JSON.stringify(att), c.id, txt.join('; '), JSON.stringify(pick)];
     const f = findRow(SH.mk, r => String(r[0]) === al.id && String(r[11]) === c.id);
     if (f) sh(SH.mk).getRange(f.i, 1, 1, row.length).setValues([row]); else sh(SH.mk).appendRow(row);
   },
@@ -572,6 +584,8 @@ function normClasses(list,admin){
   return res;
 }
 
+function normPick(c,att,pk){const o={};c.students.forEach(n=>{if(att[n]!=='h')return;const p=(pk||{})[n]||{};o[n]={t:/^\d{1,2}:\d{2}$/.test(String(p.t||''))?String(p.t):'',w:String(p.w||'').trim().slice(0,60)}});return o}
+
 /* ---------- демо-режим: дані в цьому браузері ---------- */
 const DBK='oblik-ukryttia-v2';
 function sampleDB(){
@@ -588,7 +602,7 @@ function sampleDB(){
     d.setHours(8+Math.floor(r()*6),Math.floor(r()*60));
     const start=d.getTime(),end=start+(20+Math.floor(r()*120))*60000,a={id:uid(),start,end,note:'',by:'Адміністратор'};
     alerts.push(a);marks[a.id]={};
-    classes.forEach(c=>{const att={};c.students.forEach((s,i)=>{const q=r();att[s]=(i===3&&q<.5)||q<.05?'a':q>.95?'h':'p'});marks[a.id][c.id]={loc:c.shelter,att,by:c.teacher,at:hm(start+(3+Math.floor(r()*8))*60000)}});
+    classes.forEach(c=>{const att={},pick={};c.students.forEach((s,i)=>{const q=r();att[s]=(i===3&&q<.5)||q<.05?'a':q>.95?'h':'p';if(att[s]==='h')pick[s]={t:hm(start+(10+Math.floor(r()*30))*60000),w:['мама','тато','бабуся'][Math.floor(r()*3)]}});marks[a.id][c.id]={loc:c.shelter,att,pick,by:c.teacher,at:hm(start+(3+Math.floor(r()*8))*60000)}});
   });
   return{school:'',person:'',shelters:sh,admin,classes,alerts,marks,sample:true};
 }
@@ -609,7 +623,7 @@ const LACT={
     if(w.role==='class'&&q.classId!==w.classId)return{err:'Можна відмічати лише свій клас'};
     const a=DB.alerts.find(x=>x.id===q.alertId),c=DB.classes.find(x=>x.id===q.classId);if(!a||!c)return{err:'Запис не знайдено'};
     const att={};c.students.forEach(n=>{const v=q.att&&q.att[n];if(v==='p'||v==='a'||v==='h')att[n]=v});
-    (DB.marks[a.id]=DB.marks[a.id]||{})[c.id]={loc:String(q.loc||c.shelter||''),att,by:w.name,at:hm(Date.now())};
+    (DB.marks[a.id]=DB.marks[a.id]||{})[c.id]={loc:String(q.loc||c.shelter||''),att,pick:normPick(c,att,q.pick),by:w.name,at:hm(Date.now())};
   },
   saveAlert(q,w){
     if(w.role!=='admin')return NOADM;const x=q.alert||{},s=+x.start,e=+x.end||null;
@@ -638,7 +652,7 @@ async function api(action,data){
   if(!j||!j.ok){const er=new Error((j&&j.err)||'Помилка');er.auth=!!(j&&j.auth);er.lic=!!(j&&j.lic);throw er}
   return j.state;
 }
-function applyState(s){ST=s;ST.marks=ST.marks||{};for(const k in pend){const p=pend[k],m=(ST.marks[p.alertId]=ST.marks[p.alertId]||{});m[p.classId]=Object.assign({},m[p.classId]||{},{loc:p.loc,att:p.att})}}
+function applyState(s){ST=s;ST.marks=ST.marks||{};for(const k in pend){const p=pend[k],m=(ST.marks[p.alertId]=ST.marks[p.alertId]||{});m[p.classId]=Object.assign({},m[p.classId]||{},{loc:p.loc,att:p.att,pick:p.pick})}}
 function licLost(m){ST=null;pend={};needLic=true;loginMsg=m||'';render()}
 async function rawPost(url,body){const r=await fetch(url,{method:'POST',body:JSON.stringify(body)});return r.json()}
 function authLost(){CODE='';LS.set('ou-code',null);ST=null;pend={};loginMsg='Код доступу більше не дійсний. Отримайте новий в адміністратора.';render()}
@@ -661,7 +675,7 @@ async function flush(){
 function editMark(a,c,fn){
   const ms=ST.marks[a.id]||(ST.marks[a.id]={});
   const m=ms[c.id]||(ms[c.id]={loc:defLoc(c),att:{},by:'',at:''});
-  fn(m);pend[a.id+'|'+c.id]={alertId:a.id,classId:c.id,loc:m.loc,att:m.att};
+  m.pick=m.pick||{};fn(m);pend[a.id+'|'+c.id]={alertId:a.id,classId:c.id,loc:m.loc,att:m.att,pick:m.pick};
   render();flushSoon(REMOTE?700:10);
 }
 const editing=()=>{const el=document.activeElement;return el&&app.contains(el)&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)};
@@ -699,7 +713,7 @@ function rosterHTML(M,aid){
     return `<details class="cls" data-cid="${c.id}"${isOpen(c)?' open':''}><summary><svg aria-hidden="true"><use href="#i-people"/></svg><b>${esc(c.name)}</b>${isAdm()?`<span class="tch">${esc(c.teacher)}</span>`:''}${st}<span class="cnt">в укритті <strong>${k.p}</strong> з ${c.students.length}</span></summary>
     <div class="clsb"><label class="fld">Укриття класу<select class="shsel" data-loc="${c.id}">${shOpts(loc)}</select></label><button class="mini" data-act="allp" data-c="${c.id}">Решта — в укритті</button></div>
     <div class="legend">${STS.map(([key,l])=>`<span><i class="seg-${key}">${ICO[key]}</i>${l}</span>`).join('')}</div>
-    ${c.students.length?`<ol class="ros">${c.students.map(s=>{const v=att[s]||'';return `<li><svg aria-hidden="true"><use href="#i-person"/></svg><span>${esc(s)}</span><div class="seg">${STS.map(([key,l])=>`<button class="${key}${v===key?' on':''}" aria-pressed="${v===key}" aria-label="${esc(s)}: ${l}" title="${l}" data-act="st" data-c="${c.id}" data-s="${esc(s)}" data-v="${key}">${ICO[key]}</button>`).join('')}</div></li>`}).join('')}</ol>`:'<p class="mute sm" style="padding:0 16px">У класі ще немає учнів.</p>'}
+    ${c.students.length?`<ol class="ros">${c.students.map(s=>{const v=att[s]||'',pk=((m&&m.pick)||{})[s]||{};return `<li><svg aria-hidden="true"><use href="#i-person"/></svg><span>${esc(s)}</span><div class="seg">${STS.map(([key,l])=>`<button class="${key}${v===key?' on':''}" aria-pressed="${v===key}" aria-label="${esc(s)}: ${l}" title="${l}" data-act="st" data-c="${c.id}" data-s="${esc(s)}" data-v="${key}">${ICO[key]}</button>`).join('')}</div>${v==='h'?`<div class="pick"><label class="fld">Час<input type="time" data-pt="${c.id}" data-s="${esc(s)}" value="${esc(pk.t||'')}"></label><label class="fld">Хто забрав<input list="whoList" data-pw="${c.id}" data-s="${esc(s)}" value="${esc(pk.w||'')}" placeholder="мама, бабуся…" maxlength="60"></label></div>`:''}</li>`}).join('')}</ol>`:'<p class="mute sm" style="padding:0 16px">У класі ще немає учнів.</p>'}
     ${need?`<button class="okall" data-act="confirm" data-c="${c.id}"><svg aria-hidden="true"><use href="#i-check"/></svg>Усе вірно</button>`:'<div class="pad"></div>'}</details>`;
   }).join('');
 }
@@ -763,6 +777,7 @@ function stats(m){
 }
 function classRows(L){return ST.classes.map(c=>{let n=0,p=0,base=0;L.forEach(a=>{const m=getM(a,c);if(!m)return;n++;const k=cnt(c,m.att);p+=k.p;base+=c.students.length-k.a});return{c,n,pc:base?Math.round(p/base*100):0}})}
 function shelterRows(L){const m={};L.forEach(a=>Object.entries(byShelter(a)).forEach(([p,n])=>{const o=m[p]||(m[p]={p,n:0,sum:0,max:0,t:0});o.n++;o.sum+=n;o.max=Math.max(o.max,n);o.t+=a.end-a.start}));return ST.shelters.filter(s=>!m[s]).map(p=>({p,n:0,sum:0,max:0,t:0})).concat(Object.values(m)).sort((x,y)=>x.p.localeCompare(y.p,'uk'))}
+function pickRows(L){const o=[];L.forEach(a=>ST.classes.forEach(c=>{const m=getM(a,c);if(!m)return;c.students.forEach(s=>{if((m.att||{})[s]!=='h')return;const p=(m.pick||{})[s]||{};o.push({a,c,s,t:p.t||'',w:p.w||''})})}));return o}
 function studentRows(L,f){const out=[];ST.classes.forEach(c=>{if(f!=='all'&&f!==c.id)return;c.students.forEach(s=>{let p=0,ab=0,h=0,t=0;L.forEach(a=>{const v=((getM(a,c)||{}).att||{})[s];if(v==='p'){p++;t+=a.end-a.start}else if(v==='a')ab++;else if(v==='h')h++});out.push({c,s,p,ab,h,t})})});return out}
 function vSummary(){
   const{L,tot,longest,sch,schT}=stats(sm);const[y,mo]=sm.split('-').map(Number);const days=new Date(y,mo,0).getDate();
@@ -777,6 +792,7 @@ function vSummary(){
   <section class="sec"><h3>Тривалість тривог по днях</h3>${L.length?`<div class="chart"><div class="days">${bars}</div></div><p class="note">Висота стовпчика — хвилини в укритті за день. Наведіть на стовпчик, щоб побачити деталі.</p>`:`<p class="empty">За цей місяць завершених тривог немає.</p>`}</section>
   <section class="sec"><h3>По класах</h3><table class="stack"><thead><tr><th>Клас</th><th>Класний керівник</th><th class="num">Тривог з відміткою</th><th>Присутність в укритті</th></tr></thead><tbody>${cr.map(r=>`<tr><td><b>${esc(r.c.name)}</b></td><td>${esc(r.c.teacher)}</td><td class="num">${r.n} з ${L.length}</td><td><span class="nw">${r.n?r.pc+'%':'—'}</span><div class="bar"><i style="width:${r.pc}%"></i></div></td></tr>`).join('')}</tbody></table><p class="note">Присутність — частка учнів в укритті серед тих, хто того дня був у школі. «Тривог з відміткою» показує, чи не пропускав клас відмітки.</p></section>
   <section class="sec"><h3>По укриттях</h3><table class="stack"><thead><tr><th>Укриття</th><th class="num">Тривог</th><th class="num">Учнів у середньому</th><th class="num">Найбільше одночасно</th><th class="num">Час використання</th></tr></thead><tbody>${shelterRows(L).map(r=>`<tr><td><b>${esc(r.p)}</b></td><td class="num">${r.n}</td><td class="num">${r.n?Math.round(r.sum/r.n):'—'}</td><td class="num">${r.n?r.max:'—'}</td><td class="num nw">${dur(r.t)}</td></tr>`).join('')}</tbody></table><p class="note">«Найбільше одночасно» допомагає перевірити, чи не перевищено місткість укриття.</p></section>
+  ${(()=>{const pr=pickRows(L);return pr.length?`<section class="sec"><h3>Хто й коли забрав дітей</h3><table class="stack"><thead><tr><th>Дата</th><th>Клас</th><th>Учень</th><th>Час</th><th>Хто забрав</th></tr></thead><tbody>${pr.map(r=>`<tr><td class="nw">${dmy(r.a.start)}</td><td>${esc(r.c.name)}</td><td>${esc(r.s)}</td><td class="nw">${esc(r.t)||'—'}</td><td>${esc(r.w)||'—'}</td></tr>`).join('')}</tbody></table></section>`:''})()}
   <section class="sec"><div class="head" style="margin-top:0"><h3>По учнях</h3><label class="fld noprint">Клас<select id="sc"><option value="all">Усі класи</option>${ST.classes.map(c=>`<option value="${c.id}"${sc===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>
   ${sr.length?`<table class="stack"><thead><tr>${showC?'<th>Клас</th>':''}<th>Учень</th><th class="num">В укритті, разів</th><th class="num">Немає в школі</th><th class="num">Забрали батьки</th><th class="num">Час в укритті</th></tr></thead><tbody>${sr.map(r=>`<tr>${showC?`<td>${esc(r.c.name)}</td>`:''}<td>${esc(r.s)}</td><td class="num">${r.p}</td><td class="num">${r.ab}</td><td class="num">${r.h}</td><td class="num nw">${dur(r.t)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Немає учнів для показу.</p>'}</section>
   <section class="sec noprint"><div class="tools"><button class="primary" data-act="print">Друкувати зведення</button><button data-act="copy">Копіювати для Excel</button><button data-act="csv">Завантажити CSV</button></div><p class="note">Друк і завантаження файлів працюють, коли сайт відкрито за власним посиланням (наприклад, на GitHub Pages). Якщо файл не з’явився, скористайтеся «Копіювати для Excel» і вставте в таблицю.</p></section>`;
@@ -846,7 +862,7 @@ async function saveEdit(){
   const ok=await run('saveAlert',{alert:{id:draft.id,start:s,end:e,note:$('mn').value.trim()}});if(!ok)return;
   const old=JSON.parse(draftM0);
   for(const cid in draftM){if(JSON.stringify(draftM[cid])===JSON.stringify(old[cid]))continue;
-    try{applyState(await api('mark',{alertId:draft.id,classId:cid,loc:draftM[cid].loc,att:draftM[cid].att}))}catch(x){toast(x.message);break}}
+    try{applyState(await api('mark',{alertId:draft.id,classId:cid,loc:draftM[cid].loc,att:draftM[cid].att,pick:draftM[cid].pick||{}}))}catch(x){toast(x.message);break}}
   closeModal();render();toast('Збережено');
 }
 function showText(t){$('mbox').innerHTML=`<h3>Скопіюйте текст</h3><p class="note">Виділіть усе (Ctrl+A) і скопіюйте (Ctrl+C).</p><textarea id="cpt" rows="14" readonly>${esc(t)}</textarea><div class="mfoot"><button class="primary" data-act="mclose">Готово</button></div>`;$('modal').hidden=false;const ta=$('cpt');ta.focus();ta.select()}
@@ -863,6 +879,7 @@ function report(sep){
   L.forEach(a=>{const t=totals(a);row(dmy(a.start),hm(a.start),hm(a.end),dur(a.end-a.start),Object.entries(byShelter(a)).map(([p,n])=>p+': '+n).join(', '),t.p+' з '+t.all,a.note)});
   row('');row('Клас','Тривог з відміткою','Присутність в укритті');classRows(L).forEach(r=>row(r.c.name,r.n,r.n?r.pc+'%':'—'));
   row('');row('Укриття','Тривог','Учнів у середньому','Найбільше одночасно','Час використання');shelterRows(L).forEach(r=>row(r.p,r.n,r.n?Math.round(r.sum/r.n):'—',r.n?r.max:'—',dur(r.t)));
+  const pr=pickRows(L);if(pr.length){row('');row('Дата','Клас','Учень','Час, коли забрали','Хто забрав');pr.forEach(r=>row(dmy(r.a.start),r.c.name,r.s,r.t,r.w))}
   row('');row('Клас','Учень','В укритті, разів','Немає в школі','Забрали батьки','Час в укритті');
   studentRows(L,'all').forEach(r=>row(r.c.name,r.s,r.p,r.ab,r.h,dur(r.t)));
   return out.join('\n');
@@ -882,7 +899,7 @@ document.addEventListener('click',async e=>{
     case 'logout':if(await ask('Вийти з обліку на цьому пристрої?',['Вийти','Скасувати'])===0){CODE='';LS.set('ou-code',null);ST=null;pend={};loginMsg='';render()}break;
     case 'start':if(!active())await run('start');break;
     case 'stop':{const A=active();if(!A)return;if(Object.keys(pend).length)return toast('Зачекайте, зберігаються відмітки…');const left=ST.classes.filter(c=>!(getM(A,c)&&getM(A,c).at));if(left.length){if(await ask(`Ще не підтвердили облік: ${left.map(c=>c.name).join(', ')}. Їхні учні враховані автоматично. Оголосити відбій?`,['Оголосити відбій','Повернутися'])!==0)return}if(await run('stop'))toast('Відбій записано · '+dur(Date.now()-A.start));break}
-    case 'st':{const s=b.dataset.s,v=b.dataset.v,f=m=>{if(m.att[s]===v)delete m.att[s];else m.att[s]=v};if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));renderMR()}else if(A)editMark(A,C,f);break}
+    case 'st':{const s=b.dataset.s,v=b.dataset.v,f=m=>{m.pick=m.pick||{};if(m.att[s]===v)delete m.att[s];else m.att[s]=v;if(m.att[s]==='h'){if(!m.pick[s])m.pick[s]={t:hm(Date.now()),w:''}}else delete m.pick[s]};if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));renderMR()}else if(A)editMark(A,C,f);break}
     case 'allp':{const f=m=>C.students.forEach(s=>{if(!m.att[s])m.att[s]='p'});if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));renderMR()}else if(A)editMark(A,C,f);break}
     case 'confirm':if(A)editMark(A,C,()=>{});break;
     case 'manual':{const now=Date.now(),M={};ST.classes.forEach(c=>{const att={};c.students.forEach(n=>att[n]='p');M[c.id]={loc:defLoc(c),att}});openEdit({id:uid(),start:now-3600000,end:now,note:''},M,true);draftM0='{}';break}
@@ -929,6 +946,7 @@ document.addEventListener('change',async e=>{
   else if(t.id==='sc'){sc=t.value;render()}
   else if(t.id==='restore'){const f=t.files[0];t.value='';if(!f)return;const rd=new FileReader();rd.onload=async()=>{try{const x=JSON.parse(rd.result);if(!Array.isArray(x.classes)||!Array.isArray(x.alerts))throw 0;if(await ask(`Відновити копію: ${x.classes.length} ${plural(x.classes.length,CLS)}, ${x.alerts.length} ${plural(x.alerts.length,ALR)}? Поточні дані буде замінено.`,['Відновити','Скасувати'])!==0)return;LS.set(DBK,JSON.stringify(x));DB=null;demoWho='admin';refreshLocal();toast('Копію відновлено')}catch(err){toast('Це не схоже на файл копії «Облік в укритті»')}};rd.readAsText(f)}
   else if(t.id==='f-school'||t.id==='f-person')await run('saveSettings',{[t.id==='f-school'?'school':'person']:t.value});
+  else if(d.pt||d.pw){const cid=d.pt||d.pw,s=d.s,aid=t.closest('[data-aid]')?.dataset.aid,C=ST.classes.find(x=>x.id===cid);const f=m=>{m.pick=m.pick||{};const p=m.pick[s]||(m.pick[s]={t:'',w:''});if(d.pt)p.t=t.value;else p.w=t.value.trim()};if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));}else{const A=ST.alerts.find(x=>x.id===aid);if(A)editMark(A,C,f)}}
   else if(d.loc){const aid=t.closest('[data-aid]')?.dataset.aid,C=ST.classes.find(x=>x.id===d.loc);if(aid==='draft'){(draftM[d.loc]||(draftM[d.loc]={loc:defLoc(C),att:{}})).loc=t.value;renderMR()}else{const A=ST.alerts.find(x=>x.id===aid);if(A)editMark(A,C,m=>{m.loc=t.value})}}
   else if(d.cf){const v=t.value.trim();if(d.cf==='name'&&!v){t.value=ST.classes.find(x=>x.id===d.c).name;return}await saveCls(L=>{L.find(x=>x.id===d.c)[d.cf]=v})}
   else if(d.sf!==undefined){const v=t.value.trim();if(!v){render();return}await saveCls(L=>{L.find(x=>x.id===d.c).students[+d.sf]=v})}
