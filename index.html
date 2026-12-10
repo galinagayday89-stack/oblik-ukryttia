@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Облік в укритті</title>
+<meta name="claude:search" content="Шкільний сайт для обліку учнів в укритті під час повітряної тривоги, з кількома укриттями й спільним доступом. Адміністратор оголошує тривогу й відбій, а кожен класний керівник за своїм кодом відмічає учнів свого класу з телефона. Є журнал тривог і зведення за місяць з таблицями, друком і вивантаженням для Excel; дані зберігаються в Google Таблиці. Схоже на електронний журнал присутності.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: спокійний, надійний, турботливий — інструмент для тривожних хвилин (за макетом авторки)
+   IDEA: пульт обліку в укритті: темно-синя шапка з дверима укриття, червона панель тривоги
+   PICTURE: живий пульт — таймер, плитки з числами, картки класів з темними заголовками
+   COLOUR and TYPE: теплий беж, темно-синій, червоний сигнал, зелений/сірий/жовтий статуси; Montserrat + Golos Text
+   LAYOUT: шапка з вкладками-пігулками, панель тривоги на всю ширину, плитки, сітка карток класів */
+:root{color-scheme:light dark;--bg:light-dark(#f6ece3,#131820);--card:light-dark(#fff,#1d2531);--ink:light-dark(#1f2b38,#e9edf2);--mute:light-dark(#646d78,#a0abb8);--line:light-dark(#e4dcd3,#2e3846);--main:light-dark(#26456a,#8fb3de);--mainink:light-dark(#fff,#0f1a2a);--navy:light-dark(#26456a,#1c3149);--red:light-dark(#c9282a,#d63a3a);--ok:light-dark(#2f8a3e,#4fbf63);--okbg:light-dark(#d9f0d4,#1f3a26);--warn:light-dark(#9a6a00,#f0c544);--yel:#f0c544;--blue:light-dark(#1b59ad,#3d7fd6);--sh:0 2px 10px light-dark(rgba(38,69,106,.08),rgba(0,0,0,.3))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Montserrat,"Golos Text",sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3.4vw,34px)}h3{font-size:19px}
+.mute{color:var(--mute)}.nw{white-space:nowrap}.num{text-align:right;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 48px}
+button{font:600 15px/1.2 "Golos Text",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}button:disabled{opacity:.6;cursor:wait}
+.primary{background:var(--main);color:var(--mainink);border-color:transparent}
+.ghost{background:transparent}.dang{color:var(--red)}
+input,textarea,select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.fld{display:grid;gap:4px;font-size:14px;font-weight:500;color:var(--mute)}
+.empty{padding:22px;border:1px dashed var(--line);border-radius:14px;color:var(--mute);margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--sh)}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}
+th{text-align:left;font-size:14px;color:var(--mute);font-weight:600;padding:12px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.ponly{display:none}
+@media print{.top,.banner,.noprint,footer,.toast{display:none!important}body{background:#fff;color:#000;font-size:13px}.ponly{display:block!important}main{padding:0}.card,.kpi,table{border:1px solid #999}.col i{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{position:relative;overflow:hidden;background:linear-gradient(180deg,#34526f,#28445f);color:#fff}
+.deco{position:absolute;right:0;bottom:0;height:100%;max-height:140px;width:auto;max-width:46%;object-fit:cover;object-position:right bottom;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%);pointer-events:none}
+.topin{position:relative;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.top .mute{color:#c9d6e4}
+@media(max-width:600px){.deco{opacity:.55;max-width:60%}}
+.brand{display:flex;gap:12px;align-items:center}
+.brand h1{font-size:clamp(21px,2.8vw,30px);font-weight:800;color:#fff}
+.brand{padding-right:18px;border-right:2px solid rgba(255,255,255,.35)}
+.brand p{margin:2px 0 0;font-size:14px}
+.who{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:500;order:3;margin-left:auto;margin-right:clamp(0px,18vw,300px);background:rgba(20,35,52,.55);padding:4px 4px 4px 12px;border-radius:12px}
+.who button{color:#fff;border-color:rgba(255,255,255,.4);min-height:36px}
+.who[hidden]{display:none}
+nav{display:flex;gap:6px}nav[hidden]{display:none}
+nav a{flex:none;display:flex;align-items:center;gap:6px;padding:9px 16px;min-height:44px;color:#e6edf5;text-decoration:none;font:700 16px Montserrat,sans-serif;border-radius:10px}
+nav a:hover{background:rgba(255,255,255,.1)}
+nav a[hidden]{display:none}
+nav a.on{background:#5b7898;color:#fff}
+.dot{width:9px;height:9px;border-radius:50%;background:#ff5a4f;box-shadow:0 0 0 2px #fff}
+.banner{background:light-dark(#fbefd4,#3a2f17);border-bottom:1px solid var(--line)}
+.banner[hidden]{display:none}
+.banner>div{max-width:1240px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:15px}
+.banner select{width:auto;min-height:40px;padding:4px 10px;font-size:15px}
+.banner a{color:inherit;font-weight:600}
+.inl{display:inline-flex;align-items:center;gap:8px}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-house" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22 24 6l19 16"/><path d="M10 18v24h10"/><path d="M38 18v10"/><path d="M15 25h7v6h6v6h6"/><path d="M34 33v9m-3.5-3.5L34 42l3.5-3.5"/></symbol>
+<symbol id="i-people" viewBox="0 0 48 48" fill="currentColor"><circle cx="24" cy="14" r="7"/><path d="M11 38c0-8 6-13 13-13s13 5 13 13z"/><circle cx="10" cy="18" r="5"/><path d="M1 37c0-6 4-10 9-10 2 0 3.5.5 5 1.4C12.5 31 11.5 34 11.4 37z"/><circle cx="38" cy="18" r="5"/><path d="M47 37c0-6-4-10-9-10-2 0-3.5.5-5 1.4 2.5 2.6 3.5 5.6 3.6 8.6z"/></symbol>
+<symbol id="i-person" viewBox="0 0 48 48" fill="currentColor"><circle cx="24" cy="15" r="9"/><path d="M7 44c0-10 7.5-16 17-16s17 6 17 16z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 12h12"/></symbol>
+<symbol id="i-mega" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"><path d="M5 19v10h7l13 10V9L12 19z" fill="currentColor"/><path d="M31 18c2.5 3.5 2.5 8.5 0 12M36 13c5 6 5 16 0 22M41 9c7 8 7 22 0 30"/></symbol>
+</svg>
+<header class="top">
+  <img class="deco" alt="" src="data:image/webp;base64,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">
+  <div class="topin">
+    <div class="brand">
+      <svg width="52" height="52" aria-hidden="true"><use href="#i-house"/></svg>
+      <div><h1>Облік в укритті</h1><p id="school" class="mute"></p></div>
+    </div>
+    <div id="who" class="who" hidden><span id="whot"></span><button class="ghost" data-act="logout">Вийти</button></div>
+    <nav class="scroll" aria-label="Розділи">
+      <a href="#alert">Тривога<span id="dot" class="dot" hidden></span></a>
+      <a href="#journal">Журнал</a>
+      <a href="#summary" data-adm>Зведення за місяць</a>
+      <a href="#classes" data-adm>Класи й коди</a>
+      <a href="#settings" data-adm>Налаштування</a>
+    </nav>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<style>
+.live{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:clamp(22px,4vw,40px);border-radius:20px;margin-top:22px}
+.live.idle{background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}
+.live.idle h2{margin-bottom:10px}.live p{margin:0 0 8px;max-width:62ch}
+.live.on{background:linear-gradient(180deg,#d8383a,#b51c20);color:#fff;grid-template-columns:auto auto 1fr auto;gap:0;padding:clamp(16px,2.4vw,24px) clamp(18px,3vw,32px);box-shadow:0 8px 24px rgba(181,28,32,.28)}
+.live.on>*+*{border-left:2px solid rgba(255,255,255,.45);padding-left:clamp(14px,2.4vw,30px);margin-left:clamp(14px,2.4vw,30px)}
+.live.on>.white{border-left:0;margin-left:16px;padding-left:28px}
+.mega{width:clamp(48px,6vw,72px);height:clamp(48px,6vw,72px);animation:pl 1.6s ease-in-out infinite}
+.al b{display:block;font:800 clamp(22px,2.8vw,34px)/1.1 Montserrat,sans-serif}.al span{font-size:15px;opacity:.9}
+.go{display:grid;gap:10px;min-width:260px}
+.big{min-height:64px;font-size:18px;padding:0 28px;border-radius:14px}
+.red{background:linear-gradient(180deg,#d8383a,#b51c20);color:#fff;border:0;font-family:Montserrat,sans-serif;font-weight:800}
+.white{background:#fff;color:#26456a;border:0;font:800 20px Montserrat,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.link{background:none;border:0;text-decoration:underline;color:var(--main);font-weight:500}
+.lbl{font-size:15px;opacity:.94}
+.timer{font:800 clamp(44px,7.5vw,80px)/1 Montserrat,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.pulse{width:18px;height:18px;border-radius:50%;background:#fff;animation:pl 1.6s infinite}
+@keyframes pl{50%{opacity:.78;transform:scale(.96)}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin-top:16px}
+.tile{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;box-shadow:var(--sh);font:700 17px/1.2 Montserrat,sans-serif}
+.tile svg{flex:none;width:44px;height:44px;color:var(--main)}
+.tile b{margin-left:auto;font:800 clamp(30px,3.6vw,44px)/1 Montserrat,sans-serif;font-variant-numeric:tabular-nums}
+.tile.main{background:var(--okbg);border-color:transparent}.tile.main svg,.tile.main b{color:var(--ok)}
+.tile.main b{border-left:2px solid light-dark(rgba(47,138,62,.3),rgba(79,191,99,.3));padding-left:16px}
+.sumbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.sumbar span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;box-shadow:var(--sh)}
+.sumbar b{font-size:18px;margin-left:6px}.warnt{border-color:var(--warn)!important;color:var(--warn)}
+.shp{border-color:var(--main)!important}
+.sync{font-size:14px;color:var(--mute);margin:10px 0 0;min-height:1.4em}
+.how{margin:10px 0 0;padding-left:22px;display:grid;gap:6px;max-width:75ch}
+.band2{margin-top:26px}
+.login{max-width:760px;margin-inline:auto}
+@media(max-width:820px){.live{grid-template-columns:1fr}.go{min-width:0}.live.on{grid-template-columns:auto 1fr;row-gap:14px}.live.on>.al,.live.on>.white,.live.on>.lbl{grid-column:1/-1;border:0;margin:0;padding:0}.live.on>.white{width:100%}}
+</style>
+<style>
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:16px;margin-top:16px;align-items:start}
+.cls{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);overflow:hidden}
+.cls>summary{list-style:none;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;cursor:pointer;min-height:56px;padding:10px 16px;background:var(--navy);color:#fff}
+.cls>summary::-webkit-details-marker{display:none}
+.cls>summary>svg{width:34px;height:34px;flex:none}
+.cls>summary b{font:800 24px Montserrat,sans-serif}
+.cls>summary .tch{color:#c9d6e4;font-size:15px}
+.cnt{margin-left:auto;font-size:15px;color:#dfe7f0}.cnt strong{font:800 20px Montserrat,sans-serif;color:#fff}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font:700 14px Montserrat,sans-serif}
+.pill svg{width:16px;height:16px}
+.okt{background:#3f9e48;color:#fff}.wt{background:var(--yel);color:#3b2c00}.pt{background:rgba(255,255,255,.18);color:#fff}
+.clsb{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:14px 16px 0}
+.clsb .fld{min-width:200px;flex:1}
+.shsel{min-height:42px;padding:4px 10px;font-size:15px;font-weight:600;border-color:var(--main);color:var(--main)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 16px 0;font-size:14px;color:var(--mute)}
+.legend .seg-p{background:light-dark(#e1f2de,#1f3a26);color:var(--ok)}.legend .seg-a{background:light-dark(#eceef1,#2a323e);color:var(--mute)}.legend .seg-h{background:light-dark(#fbefc8,#3a3218);color:var(--warn)}
+.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{display:inline-grid;place-items:center;width:26px;height:22px;border-radius:7px}.legend svg{width:15px;height:15px}
+.ros{list-style:none;margin:8px 0 0;padding:0 16px;counter-reset:n}
+.ros li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.ros li:first-child{border-top:0}
+.ros li>svg{width:28px;height:28px;flex:none;color:light-dark(#a7adb6,#5d6775)}
+.ros li>span{flex:1}
+.seg{display:flex;gap:6px;flex:none}
+.seg button{min-height:42px;width:56px;padding:0;border-radius:11px;border:0;display:grid;place-items:center}
+.seg svg{width:22px;height:22px}
+.seg .p{background:light-dark(#e1f2de,#1f3a26);color:var(--ok)}.seg .a{background:light-dark(#eceef1,#2a323e);color:var(--mute)}.seg .h{background:light-dark(#fbefc8,#3a3218);color:var(--warn)}
+.seg .on.p{background:#2f8a3e;color:#fff}.seg .on.a{background:#7c8591;color:#fff}.seg .on.h{background:var(--yel);color:#3b2c00}
+.seg .on{box-shadow:0 0 0 3px light-dark(rgba(38,69,106,.18),rgba(255,255,255,.2))}
+.okall{display:flex;align-items:center;justify-content:center;gap:10px;width:calc(100% - 32px);margin:12px 16px 16px;min-height:56px;border:0;border-radius:14px;background:var(--blue);color:#fff;font:800 20px Montserrat,sans-serif;box-shadow:0 4px 14px rgba(27,89,173,.3)}
+.okall svg{width:26px;height:26px}
+.cls .pad{height:14px}
+@media(max-width:600px){.seg button{width:50px}.cnt{margin-left:0;width:100%}.ros li>span{font-size:15px}}
+</style>
+<style>
+.head{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end;justify-content:space-between;margin:30px 0 16px}
+.head .fld{min-width:180px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mini{min-height:40px;padding:0 12px;font-size:14px}
+.sm{font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi b{display:block;font:700 clamp(22px,3vw,30px)/1.1 Montserrat,sans-serif;margin-bottom:6px}
+.kpi span{font-size:14px;color:var(--mute)}
+.chart{margin-top:16px;padding-bottom:28px}
+.days{display:flex;align-items:flex-end;gap:3px;height:190px;border-bottom:1px solid var(--line)}
+.col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative}
+.col i{display:block;background:var(--main);border-radius:4px 4px 0 0}
+.col span{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);font-size:13px;color:var(--mute)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px;min-width:80px}.bar i{display:block;height:100%;background:var(--ok)}
+.sec{margin-top:30px}.sec h3{margin-bottom:12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.note{font-size:14px;color:var(--mute);margin:10px 0 0;max-width:80ch}
+</style>
+<style>
+.addc{display:grid;grid-template-columns:1fr 1.4fr auto;gap:12px;align-items:end}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;margin-top:16px}
+.cch{display:grid;grid-template-columns:90px 1fr auto;gap:8px;align-items:center}
+.cname{font:700 18px Montserrat,sans-serif}
+.codebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:12px;background:light-dark(#eef2f8,#1f2a38)}
+.code{font:700 18px Montserrat,sans-serif;letter-spacing:.08em;margin-right:auto}
+.stl{margin:12px 0;padding-left:28px;display:grid;gap:4px;max-height:340px;overflow:auto}
+.stl li{display:flex;gap:6px}.stl li::marker{color:var(--mute)}
+.stl input{min-height:38px;padding:4px 10px;border-color:transparent;background:transparent}
+.stl input:hover,.stl input:focus{border-color:var(--line)}
+.x{min-height:38px;width:38px;padding:0;flex:none;font-size:20px;color:var(--mute);background:transparent;border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.set{display:grid;gap:14px;max-width:820px}
+.set h3{margin-bottom:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.steps{margin:8px 0 14px;padding-left:22px;display:grid;gap:8px}
+.filel{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;font-weight:600;font-size:15px;cursor:pointer;background:var(--card)}
+.filel input{display:none}
+.okbox{border-color:var(--ok)}
+@media(max-width:600px){.addc{grid-template-columns:1fr}.cch{grid-template-columns:1fr}}
+</style>
+
+<main id="app"><p class="empty">Завантаження…</p></main>
+
+<style>
+footer{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 36px;display:flex;justify-content:flex-end}
+.badge{border:2px solid var(--ink);border-radius:14px;padding:8px 16px;font:600 15px Montserrat,sans-serif}
+.modal{position:fixed;inset:0;background:rgba(8,12,11,.55);display:grid;place-items:center;padding:16px;z-index:20}
+.modal[hidden]{display:none}
+.box{background:var(--bg);border-radius:18px;padding:22px;max-width:960px;width:100%;max-height:92vh;overflow:auto}
+.box h3{margin-bottom:14px}
+#ask{z-index:30}#ask .box{max-width:460px}#ask p{margin:0 0 16px;font-size:17px}
+.mfoot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:500;z-index:40;max-width:calc(100% - 32px)}
+.toast[hidden]{display:none}
+</style>
+<footer><span class="badge">Створено©Галина Гайдай · Облік в укритті</span></footer>
+<div id="modal" class="modal" hidden><div class="box" id="mbox" role="dialog" aria-modal="true"></div></div>
+<div id="ask" class="modal" hidden><div class="box" role="alertdialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script type="text/plain" id="gs">/* «Облік в укритті» — серверна частина для Google Таблиці.
+   Створено © Галина Гайдай
+   1) Вставте цей код у Розширення → Apps Script.
+   2) Виберіть функцію setup і натисніть «Виконати».
+   3) Розгорніть як вебзастосунок (від імені: Я, доступ: Усі). */
+
+const LICENSE_URL = 'https://script.google.com/macros/s/AKfycbz8rMoFSHH02n7Bnbh12XyT_C69ru1vwV7ZiRGMb7pxsUPPZHIn208r1j5oVkBU_xVS/exec';  // посилання /exec скрипта ліцензій авторки; порожньо — без перевірки коду покупки
+const TZ = 'Europe/Kiev';
+const SH = { set: 'Налаштування', cls: 'Класи', al: 'Тривоги', mk: 'Відмітки' };
+const HEAD = {
+  cls: ['ID', 'Клас', 'Класний керівник', 'Укриття', 'Код доступу', 'Учні (кожен з нового рядка)'],
+  al: ['ID', 'Дата', 'Початок', 'Відбій', 'Тривалість, хв', 'Примітка', 'Оголосив', 'start_ms', 'end_ms'],
+  mk: ['ID тривоги', 'Дата', 'Клас', 'Укриття', 'В укритті', 'Немає в школі', 'Забрали батьки', 'Не відмічено', 'Хто відмітив', 'Час відмітки', 'Дані', 'ID класу']
+};
+const NOADM = { err: 'Доступно лише адміністратору' };
+
+function setup() {
+  ensure();
+  const c = settings().admin;
+  Logger.log('Код адміністратора: ' + c);
+  try { SpreadsheetApp.getActive().toast('Код адміністратора: ' + c + ' (його видно на аркуші «Налаштування»)', 'Готово!', 15); } catch (e) {}
+}
+
+function doGet() { return out({ ok: true, msg: 'Облік в укритті: сервер працює' }); }
+
+function doPost(e) {
+  let lock = null;
+  try {
+    const q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (q.action !== 'state') { lock = LockService.getScriptLock(); lock.waitLock(25000); }
+    ensure();
+    if (q.action === 'activate') return out(activate(q));
+    if (!licensed()) return out({ ok: false, lic: true, err: 'Сайт ще не активовано. Введіть код покупки.' });
+    const who = auth(q.code);
+    if (!who) return out({ ok: false, auth: true, err: 'Невірний код доступу' });
+    const f = ACT[q.action];
+    if (!f) return out({ ok: false, err: 'Невідома дія' });
+    const r = f(q, who);
+    if (r && r.err) return out({ ok: false, err: r.err });
+    SpreadsheetApp.flush();
+    return out({ ok: true, state: state(who) });
+  } catch (err) {
+    console.error(err);
+    return out({ ok: false, err: 'Помилка на сервері. Спробуйте ще раз.' });
+  } finally {
+    if (lock) try { lock.releaseLock(); } catch (x) {}
+  }
+}
+
+function checkLicense(code) {
+  try {
+    const r = UrlFetchApp.fetch(LICENSE_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ code: code, sheet: SpreadsheetApp.getActive().getId(), school: settings().school }) });
+    const j = JSON.parse(r.getContentText());
+    return { ok: !!j.ok, err: j.err || '', answered: true };
+  } catch (e) { return { ok: false, err: 'Не вдалося перевірити код покупки. Спробуйте ще раз.', answered: false }; }
+}
+function licensed() {
+  if (!LICENSE_URL) return true;
+  const P = PropertiesService.getScriptProperties();
+  if (P.getProperty('lic') !== 'ok') return false;
+  if (Date.now() - Number(P.getProperty('licAt') || 0) > 7 * 864e5) {
+    const r = checkLicense(P.getProperty('licCode'));
+    if (r.answered && !r.ok) { P.deleteProperty('lic'); return false; }
+    P.setProperty('licAt', String(Date.now()));
+  }
+  return true;
+}
+function activate(q) {
+  const code = String(q.license || '').trim().toUpperCase();
+  if (LICENSE_URL) {
+    if (!code) return { ok: false, lic: true, err: 'Введіть код покупки.' };
+    const r = checkLicense(code);
+    if (!r.ok) return { ok: false, lic: true, err: r.err || 'Код покупки не підійшов.' };
+    const P = PropertiesService.getScriptProperties();
+    P.setProperties({ lic: 'ok', licCode: code, licAt: String(Date.now()) });
+    setSetting('Код покупки', code);
+    return { ok: true, adminCode: settings().admin };
+  }
+  return { ok: true };  // без перевірки ліцензій код адміністратора не видаємо: посилання знають і класні керівники
+}
+
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function sh(n) { return SpreadsheetApp.getActive().getSheetByName(n); }
+function rows(n) { const v = sh(n).getDataRange().getValues(); v.shift(); return v; }
+function fd(t, f) { return Utilities.formatDate(new Date(t), TZ, f); }
+function uid() { return Utilities.getUuid().replace(/-/g, '').slice(0, 10); }
+function gen() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A.charAt(Math.floor(Math.random() * A.length)); return s; }
+function newCode(used) { let c; do { c = gen(); } while (used.has(c)); return c; }
+function json(v) { try { const o = JSON.parse(v); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+
+function ensure() {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('ensured')) return;
+  const ss = SpreadsheetApp.getActive();
+  const mk = (n, h) => {
+    let s = ss.getSheetByName(n);
+    if (!s) { s = ss.insertSheet(n); s.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold'); s.setFrozenRows(1); }
+    return s;
+  };
+  const st = mk(SH.set, ['Параметр', 'Значення']);
+  if (st.getLastRow() < 2) {
+    st.getRange('B:B').setNumberFormat('@');
+    st.getRange(2, 1, 4, 2).setValues([['Заклад', ''], ['Відповідальна особа', ''], ['Укриття', 'Укриття №1\nУкриття №2'], ['Код адміністратора', gen()]]);
+    st.setColumnWidth(1, 200); st.setColumnWidth(2, 320);
+  }
+  mk(SH.cls, HEAD.cls).getRange('E:E').setNumberFormat('@');
+  const al = mk(SH.al, HEAD.al); al.getRange('B:D').setNumberFormat('@');
+  const m = mk(SH.mk, HEAD.mk); m.getRange('B:B').setNumberFormat('@'); m.getRange('J:J').setNumberFormat('@');
+  const d = ss.getSheetByName('Аркуш1') || ss.getSheetByName('Sheet1');
+  if (d && ss.getSheets().length > 4 && d.getLastRow() === 0) ss.deleteSheet(d);
+  cache.put('ensured', '1', 21600);
+}
+
+function settings() {
+  const o = {};
+  rows(SH.set).forEach(r => { o[String(r[0]).trim()] = r[1]; });
+  return {
+    school: String(o['Заклад'] || ''),
+    person: String(o['Відповідальна особа'] || ''),
+    shelters: String(o['Укриття'] || 'Укриття школи').split(/\n/).map(s => s.trim()).filter(String),
+    admin: String(o['Код адміністратора'] || '').trim().toUpperCase()
+  };
+}
+function setSetting(k, v) {
+  const s = sh(SH.set), d = s.getDataRange().getValues();
+  for (let i = 1; i < d.length; i++) if (String(d[i][0]).trim() === k) { s.getRange(i + 1, 2).setNumberFormat('@').setValue(v); return; }
+  s.appendRow([k, v]);
+}
+function classes() {
+  return rows(SH.cls).filter(r => r[0] && r[1]).map(r => ({
+    id: String(r[0]), name: String(r[1]), teacher: String(r[2]), shelter: String(r[3]),
+    code: String(r[4]).trim().toUpperCase(),
+    students: String(r[5]).split(/\n/).map(x => x.trim()).filter(String)
+  }));
+}
+function alerts() {
+  return rows(SH.al).filter(r => r[0] && r[7]).map(r => ({ id: String(r[0]), start: Number(r[7]), end: Number(r[8]) || null, note: String(r[5]), by: String(r[6]) }));
+}
+function marks(tail) {
+  let v;
+  if (tail) { const s = sh(SH.mk), n = s.getLastRow(); v = n < 2 ? [] : s.getRange(Math.max(2, n - tail + 1), 1, Math.min(tail, n - 1), 12).getValues(); }
+  else v = rows(SH.mk);
+  return v.filter(r => r[0]).map(r => ({ aid: String(r[0]), cid: String(r[11]), loc: String(r[3]), by: String(r[8]), at: String(r[9]), att: json(r[10]) }));
+}
+function findRow(n, pred) {
+  const v = sh(n).getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (pred(v[i])) return { i: i + 1, v: v[i] };
+  return null;
+}
+function delRows(n, pred) {
+  const s = sh(n), v = s.getDataRange().getValues();
+  for (let i = v.length - 1; i >= 1; i--) if (pred(v[i])) s.deleteRow(i + 1);
+}
+function writeAlert(i, a) {
+  const s = sh(SH.al);
+  s.getRange(i, 2, 1, 5).setValues([[fd(a.start, 'dd.MM.yyyy'), fd(a.start, 'HH:mm'), a.end ? fd(a.end, 'HH:mm') : '', a.end ? Math.round((a.end - a.start) / 60000) : '', a.note || '']]);
+  s.getRange(i, 8, 1, 2).setValues([[a.start, a.end || '']]);
+}
+
+function auth(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (c.length < 4) return null;
+  if (c === settings().admin) return { role: 'admin', name: 'Адміністратор' };
+  const k = classes().find(x => x.code === c);
+  return k ? { role: 'class', classId: k.id, name: k.teacher || k.name } : null;
+}
+
+function normClasses(list, admin) {
+  const used = new Set([String(admin || '').toUpperCase()]), res = [];
+  (list || []).forEach(c => {
+    const name = String((c && c.name) || '').trim(); if (!name) return;
+    let code = String(c.code || '').trim().toUpperCase();
+    if (code.length < 4 || used.has(code)) code = newCode(used);
+    used.add(code);
+    const seen = {}, st = [];
+    (c.students || []).forEach(s => {
+      const n = String(s).replace(/\s+/g, ' ').trim(); if (!n) return;
+      let k = n, i = 2; while (seen[k]) k = n + ' (' + (i++) + ')';
+      seen[k] = 1; st.push(k);
+    });
+    res.push({ id: String(c.id || uid()).slice(0, 40), name: name, teacher: String(c.teacher || '').trim(), shelter: String(c.shelter || '').trim(), code: code, students: st });
+  });
+  return res;
+}
+
+function state(who) {
+  const st = settings(), cl = classes(), al = alerts(), mk = marks(who.role === 'class' ? 9000 : 0);
+  let C = cl, A = al;
+  if (who.role === 'class') {
+    C = cl.filter(c => c.id === who.classId).map(c => ({ id: c.id, name: c.name, teacher: c.teacher, shelter: c.shelter, students: c.students }));
+    const lim = Date.now() - 62 * 864e5;
+    A = al.filter(a => !a.end || a.start > lim);
+  }
+  const ids = new Set(A.map(a => a.id)), cids = new Set(C.map(c => c.id)), M = {};
+  mk.forEach(m => { if (!ids.has(m.aid) || !cids.has(m.cid)) return; (M[m.aid] = M[m.aid] || {})[m.cid] = { loc: m.loc, att: m.att, by: m.by, at: m.at }; });
+  return {
+    role: who.role, classId: who.classId || null, who: who.name || '',
+    school: st.school, person: st.person, shelters: st.shelters,
+    classes: C, alerts: A, marks: M,
+    adminCode: who.role === 'admin' ? st.admin : undefined
+  };
+}
+
+const ACT = {
+  state: function () {},
+  start: function (q, who) {
+    if (alerts().some(a => !a.end)) return;
+    const t = Date.now(), id = uid();
+    sh(SH.al).appendRow([id, '', '', '', '', '', who.name, t, '']);
+    writeAlert(sh(SH.al).getLastRow(), { start: t, end: null, note: '' });
+    // Автоматичний облік: усі учні — в укритті; хто сьогодні вже був відсутній — «Немає в школі».
+    const day = fd(t, 'dd.MM.yyyy'), mk = marks(), st = settings();
+    const today = alerts().filter(a => a.id !== id && fd(a.start, 'dd.MM.yyyy') === day).sort((a, b) => b.start - a.start);
+    const out = classes().map(c => {
+      const prev = today.map(a => mk.find(m => m.aid === a.id && m.cid === c.id)).find(Boolean);
+      const att = {}, k = { p: 0, a: 0 };
+      c.students.forEach(n => { const v = prev && prev.att[n] === 'a' ? 'a' : 'p'; att[n] = v; k[v]++; });
+      return [id, day, c.name, c.shelter || st.shelters[0] || '', k.p, k.a, 0, 0, 'Автоматично', '', JSON.stringify(att), c.id];
+    });
+    if (out.length) { const s = sh(SH.mk); s.getRange(s.getLastRow() + 1, 1, out.length, 12).setValues(out); }
+  },
+  stop: function (q, who) {
+    if (who.role !== 'admin') return { err: 'Відбій оголошує адміністратор' };
+    const f = findRow(SH.al, r => r[0] && r[7] && !r[8]);
+    if (f) writeAlert(f.i, { start: Number(f.v[7]), end: Date.now(), note: String(f.v[5]) });
+  },
+  mark: function (q, who) {
+    if (who.role === 'class' && q.classId !== who.classId) return { err: 'Можна відмічати лише свій клас' };
+    const al = alerts().find(a => a.id === String(q.alertId));
+    if (!al) return { err: 'Тривогу не знайдено' };
+    const c = classes().find(x => x.id === String(q.classId));
+    if (!c) return { err: 'Клас не знайдено' };
+    const att = {}, k = { p: 0, a: 0, h: 0 };
+    c.students.forEach(n => { const v = q.att && q.att[n]; if (v === 'p' || v === 'a' || v === 'h') { att[n] = v; k[v]++; } });
+    const row = [al.id, fd(al.start, 'dd.MM.yyyy'), c.name, String(q.loc || c.shelter || ''), k.p, k.a, k.h, c.students.length - k.p - k.a - k.h, who.name, fd(Date.now(), 'HH:mm'), JSON.stringify(att), c.id];
+    const f = findRow(SH.mk, r => String(r[0]) === al.id && String(r[11]) === c.id);
+    if (f) sh(SH.mk).getRange(f.i, 1, 1, row.length).setValues([row]); else sh(SH.mk).appendRow(row);
+  },
+  saveAlert: function (q, who) {
+    if (who.role !== 'admin') return NOADM;
+    const x = q.alert || {}, s = Number(x.start), e = Number(x.end) || null;
+    if (!(s > 0)) return { err: 'Вкажіть час початку' };
+    if (e && e <= s) return { err: 'Відбій має бути пізніше за початок' };
+    const id = String(x.id || uid()).slice(0, 40);
+    const f = findRow(SH.al, r => String(r[0]) === id);
+    let i;
+    if (f) i = f.i;
+    else {
+      if (!e) return { err: 'Вкажіть час відбою' };
+      sh(SH.al).appendRow([id, '', '', '', '', '', 'Адміністратор', '', '']);
+      i = sh(SH.al).getLastRow();
+    }
+    writeAlert(i, { start: s, end: e, note: String(x.note || '') });
+  },
+  deleteAlert: function (q, who) {
+    if (who.role !== 'admin') return NOADM;
+    const id = String(q.id);
+    delRows(SH.al, r => String(r[0]) === id);
+    delRows(SH.mk, r => String(r[0]) === id);
+  },
+  saveClasses: function (q, who) {
+    if (who.role !== 'admin') return NOADM;
+    const L = normClasses(q.classes, settings().admin), s = sh(SH.cls), n = s.getLastRow();
+    if (n > 1) s.getRange(2, 1, n - 1, 6).clearContent();
+    if (L.length) {
+      s.getRange(2, 5, L.length, 1).setNumberFormat('@');
+      s.getRange(2, 1, L.length, 6).setValues(L.map(c => [c.id, c.name, c.teacher, c.shelter, c.code, c.students.join('\n')]));
+    }
+  },
+  saveSettings: function (q, who) {
+    if (who.role !== 'admin') return NOADM;
+    if (q.school != null) setSetting('Заклад', String(q.school).trim());
+    if (q.person != null) setSetting('Відповідальна особа', String(q.person).trim());
+    if (Array.isArray(q.shelters)) {
+      const l = q.shelters.map(s => String(s).trim()).filter(String);
+      if (l.length) setSetting('Укриття', l.join('\n'));
+    }
+    if (q.adminCode != null) {
+      const c = String(q.adminCode).trim().toUpperCase();
+      if (c.length < 4) return { err: 'Код має містити щонайменше 4 символи' };
+      if (classes().some(k => k.code === c)) return { err: 'Такий код уже має один із класів' };
+      setSetting('Код адміністратора', c);
+    }
+  }
+};
+</script>
+
+<script>
+{
+/* ===== НАЛАШТУВАННЯ АВТОРКИ =====
+   LICENSE_URL — посилання /exec вашого скрипта «Ліцензії» (перевірка кодів покупки).
+   TEMPLATE_URL — посилання на копіювання вашої таблиці-шаблону (закінчується на /copy).
+   API_CONST — залиште порожнім: кожен заклад підключає свою таблицю сам. */
+const LICENSE_URL='https://script.google.com/macros/s/AKfycbz8rMoFSHH02n7Bnbh12XyT_C69ru1vwV7ZiRGMb7pxsUPPZHIn208r1j5oVkBU_xVS/exec';
+const TEMPLATE_URL='https://docs.google.com/spreadsheets/d/15xJs8p5rDzQjzFqrchjMq--0IvVF7X2D4zfNQqOPUv4/copy';
+const API_CONST='';
+
+const MON=['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
+const MONG=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
+const STS=[['p','В укритті'],['a','Немає в школі'],['h','Забрали батьки']];
+const ICO={p:'<svg aria-hidden="true"><use href="#i-check"/></svg>',a:'<svg aria-hidden="true"><use href="#i-minus"/></svg>',h:'<svg aria-hidden="true"><use href="#i-people"/></svg>'};
+const ALR=['тривога','тривоги','тривог'],PUP=['учень','учні','учнів'],CLS=['клас','класи','класів'];
+const ADMONLY=['summary','classes','settings'];
+const app=document.getElementById('app');
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-4);
+const pad=n=>String(n).padStart(2,'0');
+const dmy=t=>{const d=new Date(t);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear()};
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dtl=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+hm(t)};
+const ym=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+const plural=(n,f)=>{const a=n%10,b=n%100;return f[a===1&&b!==11?0:a>=2&&a<=4&&(b<12||b>14)?1:2]};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);return h?h+' год '+(m%60)+' хв':m+' хв'};
+const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000));return pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const parseDT=v=>{if(!v)return null;const[d,t]=v.split('T');const[y,mo,da]=d.split('-').map(Number);const[h,mi]=(t||'0:0').split(':').map(Number);return new Date(y,mo-1,da,h,mi).getTime()};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const okApi=u=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u||'');
+
+try{const q=new URLSearchParams(location.search).get('s');if(okApi(q))LS.set('ou-api',q)}catch(e){}
+const API=okApi(API_CONST)?API_CONST:(okApi(LS.get('ou-api'))?LS.get('ou-api'):'');
+const REMOTE=!!API;
+let CODE=LS.get('ou-code')||'';
+let ST=null,DB=null,pend={},busy=false,syncTxt='',demoWho='admin',loginMsg='',needLic=false;
+const openMap={};
+let jm=ym(Date.now()),sm=jm,sc='all',draft=null,draftM=null,draftM0={},isNew=false;
+
+/* ---------- спільні правила (ті самі, що в скрипті таблиці) ---------- */
+const gen=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=A[Math.floor(Math.random()*A.length)];return s};
+function normClasses(list,admin){
+  const used=new Set([String(admin||'').toUpperCase()]),res=[];
+  (list||[]).forEach(c=>{
+    const name=String(c&&c.name||'').trim();if(!name)return;
+    let code=String(c.code||'').trim().toUpperCase();
+    if(code.length<4||used.has(code)){do{code=gen()}while(used.has(code))}
+    used.add(code);
+    const seen={},st=[];
+    (c.students||[]).forEach(s=>{const n=String(s).replace(/\s+/g,' ').trim();if(!n)return;let k=n,i=2;while(seen[k])k=n+' ('+(i++)+')';seen[k]=1;st.push(k)});
+    res.push({id:String(c.id||uid()).slice(0,40),name,teacher:String(c.teacher||'').trim(),shelter:String(c.shelter||'').trim(),code,students:st});
+  });
+  return res;
+}
+
+/* ---------- демо-режим: дані в цьому браузері ---------- */
+const DBK='oblik-ukryttia-v2';
+function sampleDB(){
+  const sh=['Укриття №1','Укриття №2'];
+  const n1=['Андрієнко Марко','Бондар Софія','Василенко Іван','Гнатюк Дарина','Демченко Артем','Захарченко Олеся','Кравець Максим','Литвин Анна','Мельник Богдан','Савчук Злата'];
+  const n2=['Антоненко Вікторія','Білик Назар','Гончаренко Єлизавета','Дячук Тимофій','Коваль Мирослава','Лисенко Денис','Олійник Уляна','Поліщук Ярослав','Руденко Катерина','Ткачук Олександр'];
+  const admin=gen();
+  const classes=normClasses([{name:'3-А',teacher:'Коваленко Олена Петрівна',shelter:sh[1],students:n1},{name:'4-Б',teacher:'Шевчук Ірина Миколаївна',shelter:sh[0],students:n2}],admin);
+  let x=11;const r=()=>(x=(x*9301+49297)%233280)/233280;
+  const now=new Date(),alerts=[],marks={};
+  [1,2,3,6,8,10,13,15,17,20,23,27,30,34,37,41].forEach(off=>{
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-off);
+    if(d.getDay()===0||d.getDay()===6)return;
+    d.setHours(8+Math.floor(r()*6),Math.floor(r()*60));
+    const start=d.getTime(),end=start+(20+Math.floor(r()*120))*60000,a={id:uid(),start,end,note:'',by:'Адміністратор'};
+    alerts.push(a);marks[a.id]={};
+    classes.forEach(c=>{const att={};c.students.forEach((s,i)=>{const q=r();att[s]=(i===3&&q<.5)||q<.05?'a':q>.95?'h':'p'});marks[a.id][c.id]={loc:c.shelter,att,by:c.teacher,at:hm(start+(3+Math.floor(r()*8))*60000)}});
+  });
+  return{school:'',person:'',shelters:sh,admin,classes,alerts,marks,sample:true};
+}
+function dbLoad(){try{const v=LS.get(DBK);if(v){const d=JSON.parse(v);if(d&&Array.isArray(d.classes)&&Array.isArray(d.alerts)){d.marks=d.marks||{};d.shelters=d.shelters&&d.shelters.length?d.shelters:['Укриття школи'];d.admin=d.admin||gen();return d}}}catch(e){}return sampleDB()}
+function whoLocal(){if(demoWho!=='admin'){const c=DB.classes.find(x=>x.id===demoWho);if(c)return{role:'class',classId:c.id,name:c.teacher||c.name}}demoWho='admin';return{role:'admin',name:'Адміністратор'}}
+function stateFor(who){
+  let C=DB.classes,A=DB.alerts;
+  if(who.role==='class'){C=C.filter(c=>c.id===who.classId).map(c=>({id:c.id,name:c.name,teacher:c.teacher,shelter:c.shelter,students:c.students}));const lim=Date.now()-62*864e5;A=A.filter(a=>!a.end||a.start>lim)}
+  const M={};A.forEach(a=>{const m=DB.marks[a.id];if(m)C.forEach(c=>{if(m[c.id])(M[a.id]=M[a.id]||{})[c.id]=m[c.id]})});
+  return clone({role:who.role,classId:who.classId||null,who:who.name,school:DB.school,person:DB.person,shelters:DB.shelters,classes:C,alerts:A,marks:M,adminCode:who.role==='admin'?DB.admin:undefined,sample:!!DB.sample});
+}
+const NOADM={err:'Доступно лише адміністратору'};
+const LACT={
+  state(){},
+  start(q,w){if(DB.alerts.some(a=>!a.end))return;const a={id:uid(),start:Date.now(),end:null,note:'',by:w.name};const today=DB.alerts.filter(x=>dmy(x.start)===dmy(a.start)).sort((x,y)=>y.start-x.start);DB.alerts.push(a);DB.marks[a.id]={};DB.classes.forEach(c=>{const prev=today.map(x=>(DB.marks[x.id]||{})[c.id]).find(Boolean),att={};c.students.forEach(n=>att[n]=prev&&prev.att[n]==='a'?'a':'p');DB.marks[a.id][c.id]={loc:c.shelter||DB.shelters[0],att,by:'Автоматично',at:''}})},
+  stop(q,w){if(w.role!=='admin')return{err:'Відбій оголошує адміністратор'};const a=DB.alerts.find(x=>!x.end);if(a)a.end=Date.now()},
+  mark(q,w){
+    if(w.role==='class'&&q.classId!==w.classId)return{err:'Можна відмічати лише свій клас'};
+    const a=DB.alerts.find(x=>x.id===q.alertId),c=DB.classes.find(x=>x.id===q.classId);if(!a||!c)return{err:'Запис не знайдено'};
+    const att={};c.students.forEach(n=>{const v=q.att&&q.att[n];if(v==='p'||v==='a'||v==='h')att[n]=v});
+    (DB.marks[a.id]=DB.marks[a.id]||{})[c.id]={loc:String(q.loc||c.shelter||''),att,by:w.name,at:hm(Date.now())};
+  },
+  saveAlert(q,w){
+    if(w.role!=='admin')return NOADM;const x=q.alert||{},s=+x.start,e=+x.end||null;
+    if(!(s>0))return{err:'Вкажіть час початку'};if(e&&e<=s)return{err:'Відбій має бути пізніше за початок'};
+    const a=DB.alerts.find(y=>y.id===x.id);
+    if(a){a.start=s;a.end=e;a.note=String(x.note||'')}else{if(!e)return{err:'Вкажіть час відбою'};DB.alerts.push({id:String(x.id||uid()),start:s,end:e,note:String(x.note||''),by:'Адміністратор'})}
+  },
+  deleteAlert(q,w){if(w.role!=='admin')return NOADM;DB.alerts=DB.alerts.filter(a=>a.id!==q.id);delete DB.marks[q.id]},
+  saveClasses(q,w){if(w.role!=='admin')return NOADM;DB.classes=normClasses(q.classes,DB.admin)},
+  saveSettings(q,w){
+    if(w.role!=='admin')return NOADM;
+    if(q.school!=null)DB.school=String(q.school).trim();if(q.person!=null)DB.person=String(q.person).trim();
+    if(Array.isArray(q.shelters)){const l=q.shelters.map(s=>String(s).trim()).filter(Boolean);if(l.length)DB.shelters=l}
+    if(q.adminCode!=null){const c=String(q.adminCode).trim().toUpperCase();if(c.length<4)return{err:'Код має містити щонайменше 4 символи'};if(DB.classes.some(k=>k.code===c))return{err:'Такий код уже має один із класів'};DB.admin=c}
+  },
+  reset(q,w){if(w.role!=='admin')return NOADM;DB={school:DB.school,person:DB.person,shelters:DB.shelters,admin:DB.admin,classes:[],alerts:[],marks:{},sample:false}}
+};
+function localApi(a,q){DB=DB||dbLoad();const w=whoLocal(),f=LACT[a];if(!f)throw new Error('Невідома дія');const r=f(q||{},w);if(r&&r.err)throw new Error(r.err);LS.set(DBK,JSON.stringify(DB));return stateFor(w)}
+
+/* ---------- зв'язок ---------- */
+async function api(action,data){
+  if(!REMOTE)return localApi(action,data);
+  let j;
+  try{const r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({},data||{},{action,code:CODE}))});j=await r.json()}
+  catch(e){const er=new Error('Немає зв’язку з сервером. Перевірте інтернет.');er.net=true;throw er}
+  if(!j||!j.ok){const er=new Error((j&&j.err)||'Помилка');er.auth=!!(j&&j.auth);er.lic=!!(j&&j.lic);throw er}
+  return j.state;
+}
+function applyState(s){ST=s;ST.marks=ST.marks||{};for(const k in pend){const p=pend[k],m=(ST.marks[p.alertId]=ST.marks[p.alertId]||{});m[p.classId]=Object.assign({},m[p.classId]||{},{loc:p.loc,att:p.att})}}
+function licLost(m){ST=null;pend={};needLic=true;loginMsg=m||'';render()}
+async function rawPost(url,body){const r=await fetch(url,{method:'POST',body:JSON.stringify(body)});return r.json()}
+function authLost(){CODE='';LS.set('ou-code',null);ST=null;pend={};loginMsg='Код доступу більше не дійсний. Отримайте новий в адміністратора.';render()}
+async function run(action,data,ok){
+  if(busy){toast('Зачекайте секунду…');return false}
+  busy=true;
+  try{applyState(await api(action,data));render();if(ok)toast(ok);return true}
+  catch(e){if(e.lic)licLost(e.message);else if(e.auth)authLost();else toast(e.message);return false}
+  finally{busy=false}
+}
+function setSync(t){syncTxt=t;const el=$('sync');if(el)el.textContent=t}
+let ft;const flushSoon=d=>{clearTimeout(ft);ft=setTimeout(flush,d)};
+async function flush(){
+  const k=Object.keys(pend)[0];if(!k)return;
+  if(busy)return flushSoon(400);
+  const p=pend[k];busy=true;setSync('Зберігаю відмітки…');
+  try{const s=await api('mark',p);if(pend[k]===p)delete pend[k];applyState(s);setSync('Збережено о '+hm(Date.now()));busy=false;if(Object.keys(pend).length)flushSoon(60);else if(!editing())render()}
+  catch(e){busy=false;if(e.lic)return licLost(e.message);if(e.auth)return authLost();if(e.net){setSync('Немає зв’язку — відмітки збережуться, щойно з’явиться інтернет');flushSoon(5000)}else{delete pend[k];toast(e.message);try{applyState(await api('state'));render()}catch(x){}}}
+}
+function editMark(a,c,fn){
+  const ms=ST.marks[a.id]||(ST.marks[a.id]={});
+  const m=ms[c.id]||(ms[c.id]={loc:defLoc(c),att:{},by:'',at:''});
+  fn(m);pend[a.id+'|'+c.id]={alertId:a.id,classId:c.id,loc:m.loc,att:m.att};
+  render();flushSoon(REMOTE?700:10);
+}
+const editing=()=>{const el=document.activeElement;return el&&app.contains(el)&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)};
+async function poll(){
+  let d=25000;
+  if(ST){d=active()?8000:(isAdm()?20000:25000);
+    if(!busy&&!Object.keys(pend).length&&$('modal').hidden&&$('ask').hidden&&!document.hidden){
+      try{const was=JSON.stringify(ST);applyState(await api('state'));if(JSON.stringify(ST)!==was&&!editing())render();if(syncTxt.startsWith('Немає'))setSync('Зв’язок відновлено')}
+      catch(e){if(e.lic)licLost(e.message);else if(e.auth)authLost();else setSync('Немає зв’язку з сервером — спробую ще раз')}}}
+  setTimeout(poll,d);
+}
+
+/* ---------- допоміжне ---------- */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3600)}
+function ask(text,btns){return new Promise(res=>{const A=$('ask');A.querySelector('.box').innerHTML=`<p>${esc(text)}</p><div class="mfoot">${btns.map((l,i)=>`<button class="${i===0?'primary':'ghost'}" data-i="${i}">${esc(l)}</button>`).join('')}</div>`;A.hidden=false;A.querySelector('[data-i="0"]').focus();A.onclick=e=>{const b=e.target.closest('[data-i]');if(b||e.target===A){A.hidden=true;A.onclick=null;res(b?+b.dataset.i:-1)}}})}
+const isAdm=()=>!!ST&&ST.role==='admin';
+const active=()=>ST.alerts.find(a=>!a.end);
+const getM=(a,c)=>(ST.marks[a.id]||{})[c.id];
+const defLoc=c=>ST.shelters.includes(c.shelter)?c.shelter:(ST.shelters[0]||'Укриття');
+const shOpts=v=>(ST.shelters.includes(v)?ST.shelters:[v,...ST.shelters]).map(s=>`<option${s===v?' selected':''}>${esc(s)}</option>`).join('');
+function cnt(c,att){const o={p:0,a:0,h:0,n:0};c.students.forEach(s=>o[(att||{})[s]||'n']++);return o}
+function totals(a){const o={p:0,a:0,h:0,n:0,all:0,done:0};ST.classes.forEach(c=>{const m=getM(a,c),k=cnt(c,m&&m.att);for(const z in k)o[z]+=k[z];o.all+=c.students.length;if(m&&m.at)o.done++});return o}
+function byShelter(a){const o={};ST.classes.forEach(c=>{const m=getM(a,c);if(!m)return;const p=m.loc||defLoc(c);o[p]=(o[p]||0)+cnt(c,m.att).p});return o}
+const placesOf=a=>[...new Set(ST.classes.filter(c=>getM(a,c)).map(c=>getM(a,c).loc||defLoc(c)))];
+const isOpen=c=>c.id in openMap?openMap[c.id]:ST.classes.length<=3;
+
+/* ---------- списки класів ---------- */
+function rosterHTML(M,aid){
+  if(!ST.classes.length)return isAdm()?`<p class="empty">Класів ще немає — додайте їх у розділі <a href="#classes">«Класи й коди»</a>.</p>`:'<p class="empty">Ваш клас не знайдено. Зверніться до адміністратора.</p>';
+  return ST.classes.map(c=>{
+    const m=M[c.id],att=m?m.att:{},k=cnt(c,att),loc=(m&&m.loc)||defLoc(c);
+    const dr=aid==='draft',sv=pend[aid+'|'+c.id];
+    const st=dr?'':sv?'<span class="pill pt">зберігається…</span>':m&&m.at?`<span class="pill okt" title="${m.by&&isAdm()?esc(m.by):''}">підтверджено о ${esc(m.at)}<svg aria-hidden="true"><use href="#i-check"/></svg></span>`:(m?'<span class="pill wt">автоматично — перевірте</span>':'<span class="pill wt">ще не відмічено</span>');
+    const need=!dr&&!(m&&m.at)&&!sv;
+    return `<details class="cls" data-cid="${c.id}"${isOpen(c)?' open':''}><summary><svg aria-hidden="true"><use href="#i-people"/></svg><b>${esc(c.name)}</b>${isAdm()?`<span class="tch">${esc(c.teacher)}</span>`:''}${st}<span class="cnt">в укритті <strong>${k.p}</strong> з ${c.students.length}</span></summary>
+    <div class="clsb"><label class="fld">Укриття класу<select class="shsel" data-loc="${c.id}">${shOpts(loc)}</select></label><button class="mini" data-act="allp" data-c="${c.id}">Решта — в укритті</button></div>
+    <div class="legend">${STS.map(([key,l])=>`<span><i class="seg-${key}">${ICO[key]}</i>${l}</span>`).join('')}</div>
+    ${c.students.length?`<ol class="ros">${c.students.map(s=>{const v=att[s]||'';return `<li><svg aria-hidden="true"><use href="#i-person"/></svg><span>${esc(s)}</span><div class="seg">${STS.map(([key,l])=>`<button class="${key}${v===key?' on':''}" aria-pressed="${v===key}" aria-label="${esc(s)}: ${l}" title="${l}" data-act="st" data-c="${c.id}" data-s="${esc(s)}" data-v="${key}">${ICO[key]}</button>`).join('')}</div></li>`}).join('')}</ol>`:'<p class="mute sm" style="padding:0 16px">У класі ще немає учнів.</p>'}
+    ${need?`<button class="okall" data-act="confirm" data-c="${c.id}"><svg aria-hidden="true"><use href="#i-check"/></svg>Усе вірно</button>`:'<div class="pad"></div>'}</details>`;
+  }).join('');
+}
+
+/* ---------- вхід ---------- */
+function vLogin(){
+  return `<section class="live idle login"><div><h2>Вхід до обліку</h2><p>Введіть код доступу, який дав адміністратор закладу. Класний керівник бачить і відмічає лише свій клас.</p></div>
+  <form id="loginf" class="go"><label class="fld">Код доступу<input id="lcode" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label><button class="big primary">Увійти</button>${loginMsg?`<p class="dang sm">${esc(loginMsg)}</p>`:''}</form></section>`;
+}
+
+function vActivate(){
+  return `<section class="live idle login"><div><h2>Активація сайту</h2><p>Таблицю закладу ще не активовано або код покупки більше не діє. Введіть код покупки, який ви отримали після оплати.</p></div>
+  <form id="actf" class="go"><label class="fld">Код покупки<input id="acode" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="OU-XXXX-XXXX"></label><button class="big primary">Активувати</button>${loginMsg?`<p class="dang sm">${esc(loginMsg)}</p>`:''}</form></section>`;
+}
+async function doActivate(url,lic,btn){
+  if(btn)btn.disabled=true;
+  try{const j=await rawPost(url,{action:'activate',license:lic});
+    if(!j||!j.ok){if(btn)btn.disabled=false;return toast((j&&j.err)||'Код покупки не підійшов')}
+    LS.set('ou-api',url);
+    if(j.adminCode){LS.set('ou-code',j.adminCode);LS.set('ou-newadmin',j.adminCode)}
+    toast('Готово!');setTimeout(()=>{location.href=location.pathname+location.hash},700);
+  }catch(x){if(btn)btn.disabled=false;toast('Не вдалося з’єднатися. Перевірте, що розгортання має доступ «Усі» («Будь-хто») і посилання скопійовано повністю. Підключення працює на сайті, відкритому за власним посиланням (GitHub Pages).')}
+}
+
+/* ---------- тривога ---------- */
+function howHTML(){return `<section class="band2"><h3>Як користуватися</h3><ol class="how"><li>Адміністратор додає класи й списки учнів, а потім надсилає кожному класному керівнику запрошення з кодом.</li><li>Під час тривоги адміністратор натискає «Оголошено тривогу». Усі учні одразу зараховуються в укриття, і кількість рахується автоматично. Хто сьогодні вже був відсутній — залишається відсутнім.</li><li>Класні керівники з телефонів позначають лише винятки (немає в школі, забрали батьки) і підтверджують облік.</li><li>Адміністратор бачить, які класи вже відмітилися і скільки людей у кожному укритті. Після відбою він натискає «Відбій».</li><li>Наприкінці місяця у «Зведенні» є підсумки, таблиці по класах, укриттях і учнях, друк і вивантаження для Excel.</li></ol></section>`}
+function vAlert(){
+  const a=active(),adm=isAdm();
+  if(!a){
+    const last=ST.alerts.filter(x=>x.end).sort((p,q)=>q.start-p.start)[0];
+    return `<section class="live idle"><div><h2>Тривоги зараз немає</h2><p>${adm?'Щойно оголосять тривогу — натисніть червону кнопку. У класних керівників одразу відкриється відмітка їхніх класів.':'Коли адміністратор оголосить тривогу, відмітка вашого класу відкриється тут сама. Якщо він ще не встиг — натисніть кнопку.'}</p>${last?`<p class="mute">Остання тривога: ${dmy(last.start)}, ${hm(last.start)}–${hm(last.end)} · ${dur(last.end-last.start)}</p>`:''}</div>
+    <div class="go"><button class="big red" data-act="start">Оголошено тривогу</button>${adm?'<button class="link" data-act="manual">Внести минулу тривогу вручну</button>':''}<p class="mute sm">Укриття закладу: ${ST.shelters.map(esc).join(', ')}</p></div></section>
+    ${adm&&!ST.classes.length?`<p class="empty">Спершу додайте класи й списки учнів у розділі <a href="#classes">«Класи й коди»</a>.</p>`:''}${adm?howHTML():''}`;
+  }
+  const t=totals(a),bs=byShelter(a);
+  return `<section class="live on"><svg class="mega" aria-hidden="true"><use href="#i-mega"/></svg><div id="timer" class="timer">${clock(Date.now()-a.start)}</div><div class="al"><b>Повітряна тривога</b><span>початок о ${hm(a.start)}${a.by&&adm?' · оголосив: '+esc(a.by):''}</span></div>${adm?'<button class="big white" data-act="stop">Відбій</button>':'<p class="lbl">Відбій оголосить адміністратор</p>'}</section>
+  <div class="tiles"><div class="tile main"><svg aria-hidden="true"><use href="#i-people"/></svg>В укритті<b>${t.p}</b></div>${adm?Object.entries(bs).sort((x,y)=>x[0].localeCompare(y[0],'uk')).map(([p,n])=>`<div class="tile"><svg aria-hidden="true"><use href="#i-house"/></svg>${esc(p)}<b>${n}</b></div>`).join(''):''}</div>
+  <div class="sumbar">${adm?`<span class="${t.done<ST.classes.length?'warnt':''}">Підтвердили<b>${t.done} з ${ST.classes.length}</b> ${plural(ST.classes.length,CLS)}</span>`:''}<span>Немає в школі<b>${t.a}</b></span><span>Забрали батьки<b>${t.h}</b></span><span class="${t.n?'warnt':''}">Не відмічено<b>${t.n}</b></span></div>
+  <p class="note">Усіх учнів зараховано в укриття автоматично — рахунок ведеться сам. Позначте лише тих, кого немає в школі або кого забрали батьки, і натисніть «Усе вірно».</p>
+  <p class="sync" id="sync">${esc(syncTxt)}</p>
+  <div class="roster" data-aid="${a.id}">${rosterHTML(ST.marks[a.id]||{},a.id)}</div>`;
+}
+
+/* ---------- журнал ---------- */
+const inMonth=(a,m)=>ym(a.start)===m;
+const monTitle=m=>{const[y,mo]=m.split('-').map(Number);return MON[mo-1]+' '+y};
+function vJournal(){
+  const adm=isAdm(),list=ST.alerts.filter(a=>inMonth(a,jm)).sort((p,q)=>q.start-p.start);
+  const rows=list.map(a=>{const t=totals(a);return `<tr><td class="nw">${dmy(a.start)}</td><td class="nw">${hm(a.start)} – ${a.end?hm(a.end):'триває'}</td><td class="num nw">${a.end?dur(a.end-a.start):'—'}</td><td>${placesOf(a).map(esc).join(', ')||'—'}${a.note?`<div class="mute sm">${esc(a.note)}</div>`:''}</td><td class="num nw">${t.p} з ${t.all}</td>${adm?`<td><div class="acts"><button class="mini" data-act="edit" data-aid="${a.id}">Змінити</button><button class="mini ghost dang" data-act="del" data-aid="${a.id}">Видалити</button></div></td>`:''}</tr>`}).join('');
+  return `<div class="head"><h2>${adm?'Журнал тривог':'Журнал · '+esc(ST.classes[0]?.name||'')}</h2><div class="tools"><label class="fld">Місяць<input type="month" id="jm" value="${jm}"></label>${adm?'<button data-act="manual">Внести тривогу вручну</button>':''}</div></div>
+  ${list.length?`<table class="stack"><thead><tr><th>Дата</th><th>Час</th><th class="num">Тривалість</th><th>Укриття, примітка</th><th class="num">В укритті</th>${adm?'<th>Дії</th>':''}</tr></thead><tbody>${rows}</tbody></table><p class="note">Усього за ${monTitle(jm)}: ${list.length} ${plural(list.length,ALR)}.${adm?'':' Видно тривоги за останні два місяці.'}</p>`:`<p class="empty">За ${monTitle(jm)} тривог не записано.</p>`}`;
+}
+
+/* ---------- зведення ---------- */
+function stats(m){
+  const L=ST.alerts.filter(a=>a.end&&inMonth(a,m)).sort((p,q)=>p.start-q.start);
+  const tot=L.reduce((s,a)=>s+a.end-a.start,0);
+  const longest=L.reduce((b,a)=>!b||a.end-a.start>b.end-b.start?a:b,null);
+  const sch=L.filter(a=>{const d=new Date(a.start),w=d.getDay(),h=d.getHours();return w>0&&w<6&&h>=8&&h<15});
+  return{L,tot,longest,sch,schT:sch.reduce((s,a)=>s+a.end-a.start,0)};
+}
+function classRows(L){return ST.classes.map(c=>{let n=0,p=0,base=0;L.forEach(a=>{const m=getM(a,c);if(!m)return;n++;const k=cnt(c,m.att);p+=k.p;base+=c.students.length-k.a});return{c,n,pc:base?Math.round(p/base*100):0}})}
+function shelterRows(L){const m={};L.forEach(a=>Object.entries(byShelter(a)).forEach(([p,n])=>{const o=m[p]||(m[p]={p,n:0,sum:0,max:0,t:0});o.n++;o.sum+=n;o.max=Math.max(o.max,n);o.t+=a.end-a.start}));return ST.shelters.filter(s=>!m[s]).map(p=>({p,n:0,sum:0,max:0,t:0})).concat(Object.values(m)).sort((x,y)=>x.p.localeCompare(y.p,'uk'))}
+function studentRows(L,f){const out=[];ST.classes.forEach(c=>{if(f!=='all'&&f!==c.id)return;c.students.forEach(s=>{let p=0,ab=0,h=0,t=0;L.forEach(a=>{const v=((getM(a,c)||{}).att||{})[s];if(v==='p'){p++;t+=a.end-a.start}else if(v==='a')ab++;else if(v==='h')h++});out.push({c,s,p,ab,h,t})})});return out}
+function vSummary(){
+  const{L,tot,longest,sch,schT}=stats(sm);const[y,mo]=sm.split('-').map(Number);const days=new Date(y,mo,0).getDate();
+  const per=Array(days).fill(0),cn=Array(days).fill(0);
+  L.forEach(a=>{const d=new Date(a.start).getDate()-1;per[d]+=(a.end-a.start)/60000;cn[d]++});
+  const mx=Math.max(60,...per),marks=[0,4,9,14,19,24,days-1];
+  const bars=per.map((v,i)=>`<div class="col" title="${i+1} ${MONG[mo-1]}: ${cn[i]} ${plural(cn[i],ALR)}, ${dur(v*60000)}"><i style="height:${(v/mx*100).toFixed(1)}%"></i><span>${marks.includes(i)?i+1:''}</span></div>`).join('');
+  const cr=classRows(L),sr=studentRows(L,sc),showC=sc==='all';
+  return `<div class="head"><h2>Зведення за ${monTitle(sm)}</h2><div class="tools noprint"><label class="fld">Місяць<input type="month" id="sm" value="${sm}"></label></div></div>
+  <div class="ponly"><p>${esc(ST.school)}${ST.person?' · Відповідальна особа: '+esc(ST.person):''}</p></div>
+  <div class="kpis"><div class="kpi"><b>${L.length}</b><span>${plural(L.length,ALR)} за місяць</span></div><div class="kpi"><b class="nw">${dur(tot)}</b><span>загалом в укритті</span></div><div class="kpi"><b class="nw">${L.length?dur(tot/L.length):'—'}</b><span>середня тривалість</span></div><div class="kpi"><b class="nw">${longest?dur(longest.end-longest.start):'—'}</b><span>найдовша${longest?' · '+dmy(longest.start):''}</span></div><div class="kpi"><b>${sch.length}</b><span>у навчальний час (пн–пт, 8:00–15:00) · ${dur(schT)}</span></div></div>
+  <section class="sec"><h3>Тривалість тривог по днях</h3>${L.length?`<div class="chart"><div class="days">${bars}</div></div><p class="note">Висота стовпчика — хвилини в укритті за день. Наведіть на стовпчик, щоб побачити деталі.</p>`:`<p class="empty">За цей місяць завершених тривог немає.</p>`}</section>
+  <section class="sec"><h3>По класах</h3><table class="stack"><thead><tr><th>Клас</th><th>Класний керівник</th><th class="num">Тривог з відміткою</th><th>Присутність в укритті</th></tr></thead><tbody>${cr.map(r=>`<tr><td><b>${esc(r.c.name)}</b></td><td>${esc(r.c.teacher)}</td><td class="num">${r.n} з ${L.length}</td><td><span class="nw">${r.n?r.pc+'%':'—'}</span><div class="bar"><i style="width:${r.pc}%"></i></div></td></tr>`).join('')}</tbody></table><p class="note">Присутність — частка учнів в укритті серед тих, хто того дня був у школі. «Тривог з відміткою» показує, чи не пропускав клас відмітки.</p></section>
+  <section class="sec"><h3>По укриттях</h3><table class="stack"><thead><tr><th>Укриття</th><th class="num">Тривог</th><th class="num">Учнів у середньому</th><th class="num">Найбільше одночасно</th><th class="num">Час використання</th></tr></thead><tbody>${shelterRows(L).map(r=>`<tr><td><b>${esc(r.p)}</b></td><td class="num">${r.n}</td><td class="num">${r.n?Math.round(r.sum/r.n):'—'}</td><td class="num">${r.n?r.max:'—'}</td><td class="num nw">${dur(r.t)}</td></tr>`).join('')}</tbody></table><p class="note">«Найбільше одночасно» допомагає перевірити, чи не перевищено місткість укриття.</p></section>
+  <section class="sec"><div class="head" style="margin-top:0"><h3>По учнях</h3><label class="fld noprint">Клас<select id="sc"><option value="all">Усі класи</option>${ST.classes.map(c=>`<option value="${c.id}"${sc===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>
+  ${sr.length?`<table class="stack"><thead><tr>${showC?'<th>Клас</th>':''}<th>Учень</th><th class="num">В укритті, разів</th><th class="num">Немає в школі</th><th class="num">Забрали батьки</th><th class="num">Час в укритті</th></tr></thead><tbody>${sr.map(r=>`<tr>${showC?`<td>${esc(r.c.name)}</td>`:''}<td>${esc(r.s)}</td><td class="num">${r.p}</td><td class="num">${r.ab}</td><td class="num">${r.h}</td><td class="num nw">${dur(r.t)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">Немає учнів для показу.</p>'}</section>
+  <section class="sec noprint"><div class="tools"><button class="primary" data-act="print">Друкувати зведення</button><button data-act="copy">Копіювати для Excel</button><button data-act="csv">Завантажити CSV</button></div><p class="note">Друк і завантаження файлів працюють, коли сайт відкрито за власним посиланням (наприклад, на GitHub Pages). Якщо файл не з’явився, скористайтеся «Копіювати для Excel» і вставте в таблицю.</p></section>`;
+}
+
+/* ---------- класи й коди ---------- */
+const inviteLink=()=>REMOTE?location.origin+location.pathname+'?s='+encodeURIComponent(API):'';
+const inviteText=c=>`Облік в укритті — ${c.name}\nПосилання: ${inviteLink()||'(з’явиться після підключення Google Таблиці)'}\nВаш код доступу: ${c.code}\n\nВідкрийте посилання, введіть код. Під час тривоги відмічайте на сайті, хто з учнів вашого класу в укритті.`;
+function vClasses(){
+  return `<div class="head"><h2>Класи й коди</h2></div>
+  <div class="addc card"><label class="fld">Клас<input id="cn" placeholder="Напр.: 2-В"></label><label class="fld">Класний керівник<input id="ct" placeholder="Прізвище, ім’я, по батькові"></label><button class="primary" data-act="addc">Додати клас</button></div>
+  <p class="note">Кожен клас отримує свій код доступу. Надішліть класному керівнику запрошення — у ньому посилання й код. За кодом він бачить і відмічає лише свій клас.${REMOTE?'':' Запрошення з посиланням запрацюють після підключення Google Таблиці в «Налаштуваннях».'}</p>
+  ${ST.classes.length?'':'<p class="empty">Класів ще немає. Додайте перший клас і вставте список учнів.</p>'}
+  <div class="cards">${ST.classes.map(c=>`<article class="card"><div class="cch"><input class="cname" data-cf="name" data-c="${c.id}" value="${esc(c.name)}" aria-label="Назва класу"><input data-cf="teacher" data-c="${c.id}" value="${esc(c.teacher)}" placeholder="Класний керівник" aria-label="Класний керівник"><span class="mute nw">${c.students.length} ${plural(c.students.length,PUP)}</span></div>
+  <div class="codebar"><span class="mute sm">Код:</span><span class="code">${esc(c.code)}</span><button class="mini primary" data-act="invite" data-c="${c.id}">Копіювати запрошення</button><button class="mini ghost" data-act="newcode" data-c="${c.id}">Новий код</button></div>
+  <label class="fld" style="margin-top:10px">Укриття класу<select data-cf="shelter" data-c="${c.id}">${shOpts(defLoc(c))}</select></label>
+  <ol class="stl">${c.students.map((s,i)=>`<li><input data-sf="${i}" data-c="${c.id}" value="${esc(s)}" aria-label="Учень"><button class="x" data-act="dels" data-c="${c.id}" data-i="${i}" aria-label="Видалити учня">×</button></li>`).join('')}</ol>
+  <textarea data-ta="${c.id}" rows="3" placeholder="Вставте список учнів — кожне прізвище й ім’я з нового рядка"></textarea>
+  <div class="row"><button class="primary" data-act="adds" data-c="${c.id}">Додати учнів</button><button data-act="sortc" data-c="${c.id}">За абеткою</button><button class="ghost dang" data-act="delc" data-c="${c.id}">Видалити клас</button></div></article>`).join('')}</div>`;
+}
+
+/* ---------- налаштування ---------- */
+function vSettings(){
+  const conn=REMOTE?`<div class="card okbox"><h3>Спільний доступ підключено</h3><p class="note">Дані зберігаються у вашій Google Таблиці — вона ж і є резервною копією. Там видно всі тривоги й відмітки по рядках.</p><div class="row"><button data-act="copylink">Копіювати посилання на сайт</button><button class="ghost dang" data-act="disconnect">Від’єднати цей пристрій</button></div></div>`
+  :`<div class="card"><h3>Підключити спільний доступ</h3><p class="note">Зараз сайт працює в демо-режимі: записи зберігаються лише в цьому браузері. Щоб класні керівники відмічали свої класи з власних телефонів, підключіть безкоштовну Google Таблицю закладу. Це робиться один раз і займає кілька хвилин. Дані учнів зберігаються лише у вашій таблиці, на Диску закладу.</p>
+  <ol class="steps">${TEMPLATE_URL?`<li>Натисніть «Створити таблицю закладу» і в Google Таблицях — <b>«Зробити копію»</b>. Увійдіть в обліковий запис Google закладу.<div class="row"><a class="filel" href="${esc(TEMPLATE_URL)}" target="_blank" rel="noopener">Створити таблицю закладу</a></div></li><li>У своїй копії відкрийте <b>Розширення → Apps Script</b>.</li>`:`<li>Створіть нову Google Таблицю (sheets.new) і назвіть її «Облік в укритті».</li><li>У таблиці відкрийте <b>Розширення → Apps Script</b>. Видаліть усе з файлу Code.gs, вставте скрипт (кнопка нижче) і збережіть.<div class="row"><button data-act="copygs">Копіювати скрипт</button></div></li>`}
+  <li>Угорі виберіть функцію <b>setup</b> і натисніть «Виконати». Дозвольте доступ (якщо Google попередить — «Додатково → Перейти до проєкту»).</li>
+  <li>Натисніть <b>Розгорнути → Нове розгортання</b>, тип — «Вебзастосунок». Виконувати від імені: «Я», доступ: «Усі» («Будь-хто»). Скопіюйте посилання, що закінчується на /exec.</li>
+  <li>Вставте посилання${LICENSE_URL?' і код покупки':''} нижче й натисніть «Підключити». Сайт відкриє кабінет адміністратора, і можна додавати класи.</li></ol>
+  <div class="grid2" style="align-items:end"><label class="fld">Посилання на вебзастосунок<input id="apiu" placeholder="https://script.google.com/macros/s/…/exec" spellcheck="false"></label>${LICENSE_URL?'<label class="fld">Код покупки<input id="licu" placeholder="OU-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>':''}</div>
+  <div class="row"><button class="primary" data-act="connect">Підключити</button></div><p class="note">Підключення працює на сайті, відкритому за власним посиланням (GitHub Pages), а не в попередньому перегляді.</p></div>`;
+  return `<div class="head"><h2>Налаштування</h2></div><div class="set">${conn}
+  <div class="card"><div class="grid2"><label class="fld">Заклад освіти<input id="f-school" value="${esc(ST.school)}" placeholder="Назва закладу"></label><label class="fld">Відповідальна особа<input id="f-person" value="${esc(ST.person)}" placeholder="Прізвище, ініціали"></label></div><p class="note">З’являються в шапці та на друкованому зведенні.</p></div>
+  <div class="card"><h3>Укриття закладу</h3><p class="note" style="margin:0 0 8px">Кожному класу в «Класи й коди» оберіть своє укриття — під час тривоги його можна змінити просто у списку класу.</p>
+  <ol class="stl">${ST.shelters.map((s,i)=>`<li><input data-sh="${i}" value="${esc(s)}" aria-label="Назва укриття"><button class="x" data-act="delsh" data-i="${i}" aria-label="Видалити укриття">×</button></li>`).join('')}</ol>
+  <div class="addc" style="grid-template-columns:1fr auto"><input id="nsh" placeholder="Напр.: Укриття №3 (спортзал)" aria-label="Нове укриття"><button class="primary" data-act="addsh">Додати укриття</button></div></div>
+  <div class="card"><h3>Код адміністратора</h3><p class="note" style="margin:0 0 10px">За цим кодом відкриваються всі класи, зведення й налаштування. Не передавайте його класним керівникам.</p><div class="codebar" style="margin-top:0"><span class="code">${esc(ST.adminCode||'')}</span></div>
+  <div class="addc" style="grid-template-columns:1fr auto;margin-top:12px"><input id="nac" placeholder="Новий код (щонайменше 4 символи)" aria-label="Новий код адміністратора" autocomplete="off"><button data-act="setadm">Змінити код</button></div></div>
+  ${REMOTE?'':`<div class="card"><h3>Резервна копія демо-даних</h3><div class="tools"><button data-act="bjson">Зберегти копію у файл</button><button data-act="bcopy">Скопіювати копію</button><label class="filel">Відновити з файлу<input type="file" id="restore" accept=".json,application/json"></label><button class="dang" data-act="clear">Очистити всі дані</button></div></div>`}</div>`;
+}
+
+/* ---------- відображення ---------- */
+const R={alert:vAlert,journal:vJournal,summary:vSummary,classes:vClasses,settings:vSettings};
+const cur=()=>{const h=location.hash.slice(1);return R[h]&&(!ADMONLY.includes(h)||isAdm())?h:'alert'};
+function render(){
+  const nav=document.querySelector('nav'),who=$('who'),ban=$('banner');
+  if(REMOTE&&!ST){nav.hidden=true;who.hidden=true;ban.hidden=true;$('school').textContent='';app.innerHTML=needLic?vActivate():vLogin();tick();return}
+  nav.hidden=false;
+  const adm=isAdm(),v=cur(),a=active();
+  document.querySelectorAll('nav a').forEach(l=>{l.hidden=l.hasAttribute('data-adm')&&!adm;l.classList.toggle('on',l.hash==='#'+v)});
+  $('dot').hidden=!a;$('school').textContent=ST.school||'';
+  if(REMOTE){who.hidden=false;const c=ST.classes[0];$('whot').textContent=adm?'Адміністратор':(c?c.name+(c.teacher?' · '+c.teacher:''):ST.who)}
+  else{who.hidden=true;ban.hidden=false;ban.innerHTML=`<div><span>Демо-режим: дані лише в цьому браузері.</span><label class="inl">Переглянути як<select id="demorole"><option value="admin">адміністратор</option>${DB.classes.map(c=>`<option value="${c.id}"${demoWho===c.id?' selected':''}>класний керівник ${esc(c.name)}</option>`).join('')}</select></label>${DB.sample?'<button class="mini" data-act="unsample">Очистити приклад</button>':''}<a href="#settings" data-act="gosetup">Як підключити спільний доступ</a></div>`}
+  app.innerHTML=R[v]();tick();
+}
+function tick(){const a=ST&&active(),el=$('timer');if(a&&el)el.textContent=clock(Date.now()-a.start);document.title=a?'Тривога '+clock(Date.now()-a.start).slice(0,5)+' · Облік в укритті':'Облік в укритті'}
+
+/* ---------- зміна запису (адміністратор) ---------- */
+function openEdit(a,M,n){draft=a;draftM=M;draftM0=JSON.stringify(M);isNew=n;$('mbox').innerHTML=`<h3>${n?'Нова тривога':'Зміна запису'}</h3><div class="grid2"><label class="fld">Початок<input type="datetime-local" id="ms" value="${dtl(a.start)}"></label><label class="fld">Відбій<input type="datetime-local" id="me" value="${a.end?dtl(a.end):''}"></label><label class="fld">Примітка<input id="mn" value="${esc(a.note)}"></label></div><div class="roster" id="mr" data-aid="draft"></div><div class="mfoot"><button class="ghost" data-act="mclose">Скасувати</button><button class="primary" data-act="msave">Зберегти</button></div>`;renderMR();$('modal').hidden=false}
+function renderMR(){const el=$('mr');if(el)el.innerHTML=rosterHTML(draftM,'draft')}
+function closeModal(){$('modal').hidden=true;draft=null;draftM=null}
+async function saveEdit(){
+  const s=parseDT($('ms').value),e=parseDT($('me').value),ac=active();
+  if(!s)return toast('Вкажіть час початку');
+  if(e&&e<=s)return toast('Відбій має бути пізніше за початок');
+  if(!e&&(isNew||draft.end||(ac&&ac.id!==draft.id)))return toast('Вкажіть час відбою');
+  const ok=await run('saveAlert',{alert:{id:draft.id,start:s,end:e,note:$('mn').value.trim()}});if(!ok)return;
+  const old=JSON.parse(draftM0);
+  for(const cid in draftM){if(JSON.stringify(draftM[cid])===JSON.stringify(old[cid]))continue;
+    try{applyState(await api('mark',{alertId:draft.id,classId:cid,loc:draftM[cid].loc,att:draftM[cid].att}))}catch(x){toast(x.message);break}}
+  closeModal();render();toast('Збережено');
+}
+function showText(t){$('mbox').innerHTML=`<h3>Скопіюйте текст</h3><p class="note">Виділіть усе (Ctrl+A) і скопіюйте (Ctrl+C).</p><textarea id="cpt" rows="14" readonly>${esc(t)}</textarea><div class="mfoot"><button class="primary" data-act="mclose">Готово</button></div>`;$('modal').hidden=false;const ta=$('cpt');ta.focus();ta.select()}
+function copyText(t,msg){try{navigator.clipboard.writeText(t).then(()=>toast(msg||'Скопійовано')).catch(()=>showText(t))}catch(e){showText(t)}}
+function download(name,text,type){try{const b=new Blob([text],{type}),l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),4000);toast('Файл «'+name+'» збережено')}catch(e){showText(text)}}
+function report(sep){
+  const{L,tot,sch,schT}=stats(sm);
+  const q=v=>{v=String(v??'');return /[;"\n\t]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const out=[],row=(...c)=>out.push(c.map(q).join(sep));
+  row('Зведення про перебування в укритті за '+monTitle(sm));
+  if(ST.school)row(ST.school);if(ST.person)row('Відповідальна особа: '+ST.person);
+  row('');row('Кількість тривог',L.length);row('Загальна тривалість',dur(tot));row('Середня тривалість',L.length?dur(tot/L.length):'—');row('У навчальний час',sch.length+' ('+dur(schT)+')');
+  row('');row('Дата','Початок','Відбій','Тривалість','Укриття','В укритті','Примітка');
+  L.forEach(a=>{const t=totals(a);row(dmy(a.start),hm(a.start),hm(a.end),dur(a.end-a.start),Object.entries(byShelter(a)).map(([p,n])=>p+': '+n).join(', '),t.p+' з '+t.all,a.note)});
+  row('');row('Клас','Тривог з відміткою','Присутність в укритті');classRows(L).forEach(r=>row(r.c.name,r.n,r.n?r.pc+'%':'—'));
+  row('');row('Укриття','Тривог','Учнів у середньому','Найбільше одночасно','Час використання');shelterRows(L).forEach(r=>row(r.p,r.n,r.n?Math.round(r.sum/r.n):'—',r.n?r.max:'—',dur(r.t)));
+  row('');row('Клас','Учень','В укритті, разів','Немає в школі','Забрали батьки','Час в укритті');
+  studentRows(L,'all').forEach(r=>row(r.c.name,r.s,r.p,r.ab,r.h,dur(r.t)));
+  return out.join('\n');
+}
+const saveCls=(fn,msg)=>{const L=clone(ST.classes);fn(L);return run('saveClasses',{classes:L},msg)};
+function refreshLocal(){applyState(localApi('state'));render()}
+
+/* ---------- події ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const act=b.dataset.act,cid=b.dataset.c,aid=b.dataset.aid||b.closest('[data-aid]')?.dataset.aid;
+  if(act==='gosetup'){if(!REMOTE&&demoWho!=='admin'){demoWho='admin';applyState(localApi('state'))}return}
+  if(!ST&&act!=='logout')return;
+  const A=aid==='draft'?draft:ST&&ST.alerts.find(x=>x.id===aid);
+  const C=ST&&ST.classes.find(x=>x.id===cid);
+  switch(act){
+    case 'logout':if(await ask('Вийти з обліку на цьому пристрої?',['Вийти','Скасувати'])===0){CODE='';LS.set('ou-code',null);ST=null;pend={};loginMsg='';render()}break;
+    case 'start':if(!active())await run('start');break;
+    case 'stop':{const A=active();if(!A)return;if(Object.keys(pend).length)return toast('Зачекайте, зберігаються відмітки…');const left=ST.classes.filter(c=>!(getM(A,c)&&getM(A,c).at));if(left.length){if(await ask(`Ще не підтвердили облік: ${left.map(c=>c.name).join(', ')}. Їхні учні враховані автоматично. Оголосити відбій?`,['Оголосити відбій','Повернутися'])!==0)return}if(await run('stop'))toast('Відбій записано · '+dur(Date.now()-A.start));break}
+    case 'st':{const s=b.dataset.s,v=b.dataset.v,f=m=>{if(m.att[s]===v)delete m.att[s];else m.att[s]=v};if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));renderMR()}else if(A)editMark(A,C,f);break}
+    case 'allp':{const f=m=>C.students.forEach(s=>{if(!m.att[s])m.att[s]='p'});if(aid==='draft'){f(draftM[cid]||(draftM[cid]={loc:defLoc(C),att:{}}));renderMR()}else if(A)editMark(A,C,f);break}
+    case 'confirm':if(A)editMark(A,C,()=>{});break;
+    case 'manual':{const now=Date.now(),M={};ST.classes.forEach(c=>{const att={};c.students.forEach(n=>att[n]='p');M[c.id]={loc:defLoc(c),att}});openEdit({id:uid(),start:now-3600000,end:now,note:''},M,true);draftM0='{}';break}
+    case 'edit':openEdit(clone(A),clone(ST.marks[A.id]||{}),false);break;
+    case 'del':if(await ask(`Видалити тривогу ${dmy(A.start)} о ${hm(A.start)} разом з відмітками? Цю дію не можна скасувати.`,['Видалити','Скасувати'])===0)await run('deleteAlert',{id:A.id},'Тривогу видалено');break;
+    case 'msave':saveEdit();break;
+    case 'mclose':closeModal();break;
+    case 'addc':{const n=$('cn').value.trim();if(!n)return toast('Вкажіть назву класу');const t=$('ct').value.trim();await saveCls(L=>L.push({id:uid(),name:n,teacher:t,shelter:ST.shelters[0],code:'',students:[]}),'Клас '+n+' додано — вставте список учнів');break}
+    case 'adds':{const ta=document.querySelector(`[data-ta="${cid}"]`);const l=ta.value.split(/\r?\n/).map(x=>x.replace(/^\s*\d+[\.\)]?\s*/,'').trim()).filter(Boolean);if(!l.length)return toast('Вставте хоча б одне прізвище');await saveCls(L=>L.find(x=>x.id===cid).students.push(...l),`Додано ${l.length} ${plural(l.length,PUP)}`);break}
+    case 'sortc':await saveCls(L=>L.find(x=>x.id===cid).students.sort((p,q)=>p.localeCompare(q,'uk')));break;
+    case 'dels':{const i=+b.dataset.i;if(await ask(`Видалити «${C.students[i]}» зі списку ${C.name}? Відмітки цього учня зникнуть зі зведень.`,['Видалити','Скасувати'])===0)await saveCls(L=>L.find(x=>x.id===cid).students.splice(i,1));break}
+    case 'delc':if(await ask(`Видалити клас ${C.name} разом зі списком учнів? Його код перестане діяти.`,['Видалити','Скасувати'])===0)await saveCls(L=>L.splice(L.findIndex(x=>x.id===cid),1),'Клас видалено');break;
+    case 'newcode':if(await ask(`Створити новий код для ${C.name}? Старий код перестане діяти, і класному керівнику треба буде надіслати нове запрошення.`,['Створити','Скасувати'])===0)await saveCls(L=>{L.find(x=>x.id===cid).code=''},'Новий код створено');break;
+    case 'invite':copyText(inviteText(C),'Запрошення скопійовано — надішліть його класному керівнику');break;
+    case 'addsh':{const v=$('nsh').value.trim();if(!v)return toast('Вкажіть назву укриття');if(ST.shelters.includes(v))return toast('Таке укриття вже є');await run('saveSettings',{shelters:[...ST.shelters,v]},'Укриття додано');break}
+    case 'delsh':{if(ST.shelters.length<2)return toast('Має залишитися хоча б одне укриття');const i=+b.dataset.i,v=ST.shelters[i];if(await ask(`Прибрати «${v}» зі списку? Записи минулих тривог не зміняться.`,['Прибрати','Скасувати'])===0){const l=ST.shelters.filter((x,k)=>k!==i);await run('saveSettings',{shelters:l})}break}
+    case 'setadm':{const v=$('nac').value.trim().toUpperCase();if(v.length<4)return toast('Код має містити щонайменше 4 символи');if(await ask(`Змінити код адміністратора на ${v}? Старий код перестане діяти.`,['Змінити','Скасувати'])!==0)return;if(await run('saveSettings',{adminCode:v})){if(REMOTE){CODE=v;LS.set('ou-code',v)}toast('Код адміністратора змінено')}break}
+    case 'copygs':copyText($('gs').textContent.trim().replace("const LICENSE_URL = '';",`const LICENSE_URL = '${LICENSE_URL}';`),'Скрипт скопійовано — вставте його в Apps Script');break;
+    case 'copylink':copyText(inviteLink(),'Посилання скопійовано');break;
+    case 'connect':{const u=$('apiu').value.trim();if(!okApi(u))return toast('Посилання має починатися з https://script.google.com/macros/s/ і закінчуватися на /exec');const l=($('licu')?.value||'').trim().toUpperCase();if(LICENSE_URL&&!l)return toast('Введіть код покупки');LS.set('ou-code',null);await doActivate(u,l,b);break}
+    case 'disconnect':if(await ask('Від’єднати цей пристрій від Google Таблиці? Дані в таблиці залишаться, сайт повернеться в демо-режим.',['Від’єднати','Скасувати'])===0){LS.set('ou-api',null);LS.set('ou-code',null);location.href=location.pathname}break;
+    case 'print':try{window.print()}catch(err){toast('Друк недоступний у цьому вікні')}break;
+    case 'copy':copyText(report('\t'),'Скопійовано — вставте в Excel чи Google Таблиці');break;
+    case 'csv':download('ukryttia-'+sm+'.csv','﻿'+report(';'),'text/csv;charset=utf-8');break;
+    case 'bjson':{const d=new Date();download(`oblik-ukryttia-kopiia-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`,JSON.stringify(DB),'application/json');break}
+    case 'bcopy':copyText(JSON.stringify(DB));break;
+    case 'clear':if(await ask('Видалити всі класи, учнів і тривоги з цього браузера? Без резервної копії їх не повернути.',['Очистити все','Скасувати'])===0)await run('reset',{},'Дані очищено');break;
+    case 'unsample':if(await ask('Прибрати приклад і почати власний облік?',['Так, почати','Скасувати'])===0){demoWho='admin';await run('reset');location.hash='#classes'}break;
+  }
+});
+document.addEventListener('submit',async e=>{
+  if(e.target.id==='actf'){e.preventDefault();const v=$('acode').value.trim().toUpperCase();if(v)doActivate(API,v,e.target.querySelector('button'));return}
+  if(e.target.id!=='loginf')return;e.preventDefault();
+  const v=$('lcode').value.trim().toUpperCase();if(!v)return;
+  const btn=e.target.querySelector('button');btn.disabled=true;CODE=v;
+  try{applyState(await api('state'));LS.set('ou-code',v);loginMsg='';render()}
+  catch(x){CODE='';loginMsg=x.message;render()}
+});
+document.addEventListener('change',async e=>{
+  const t=e.target,d=t.dataset;
+  if(t.id==='demorole'){demoWho=t.value;refreshLocal();return}
+  if(t.id==='jm'){jm=t.value||ym(Date.now());render()}
+  else if(t.id==='sm'){sm=t.value||ym(Date.now());render()}
+  else if(t.id==='sc'){sc=t.value;render()}
+  else if(t.id==='restore'){const f=t.files[0];t.value='';if(!f)return;const rd=new FileReader();rd.onload=async()=>{try{const x=JSON.parse(rd.result);if(!Array.isArray(x.classes)||!Array.isArray(x.alerts))throw 0;if(await ask(`Відновити копію: ${x.classes.length} ${plural(x.classes.length,CLS)}, ${x.alerts.length} ${plural(x.alerts.length,ALR)}? Поточні дані буде замінено.`,['Відновити','Скасувати'])!==0)return;LS.set(DBK,JSON.stringify(x));DB=null;demoWho='admin';refreshLocal();toast('Копію відновлено')}catch(err){toast('Це не схоже на файл копії «Облік в укритті»')}};rd.readAsText(f)}
+  else if(t.id==='f-school'||t.id==='f-person')await run('saveSettings',{[t.id==='f-school'?'school':'person']:t.value});
+  else if(d.loc){const aid=t.closest('[data-aid]')?.dataset.aid,C=ST.classes.find(x=>x.id===d.loc);if(aid==='draft'){(draftM[d.loc]||(draftM[d.loc]={loc:defLoc(C),att:{}})).loc=t.value;renderMR()}else{const A=ST.alerts.find(x=>x.id===aid);if(A)editMark(A,C,m=>{m.loc=t.value})}}
+  else if(d.cf){const v=t.value.trim();if(d.cf==='name'&&!v){t.value=ST.classes.find(x=>x.id===d.c).name;return}await saveCls(L=>{L.find(x=>x.id===d.c)[d.cf]=v})}
+  else if(d.sf!==undefined){const v=t.value.trim();if(!v){render();return}await saveCls(L=>{L.find(x=>x.id===d.c).students[+d.sf]=v})}
+  else if(d.sh!==undefined){const i=+d.sh,old=ST.shelters[i],v=t.value.trim();if(!v||ST.shelters.includes(v)){t.value=old;return}const l=[...ST.shelters];l[i]=v;if(await run('saveSettings',{shelters:l})&&ST.classes.some(c=>c.shelter===old))await saveCls(L=>L.forEach(c=>{if(c.shelter===old)c.shelter=v}))}
+});
+document.addEventListener('toggle',e=>{const el=e.target;if(el.matches&&el.matches('details.cls[data-cid]'))openMap[el.dataset.cid]=el.open},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ask').hidden&&!$('modal').hidden)closeModal()});
+window.addEventListener('hashchange',render);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&REMOTE&&ST&&!busy)api('state').then(s=>{applyState(s);if(!editing())render()}).catch(e=>{if(e.lic)licLost(e.message);else if(e.auth)authLost()})});
+const timerId=setInterval(tick,1000);
+
+(async()=>{
+  if(!REMOTE){refreshLocal();return}
+  if(CODE){try{applyState(await api('state'))}catch(e){if(e.lic){needLic=true;loginMsg=e.message}else if(e.auth){CODE='';LS.set('ou-code',null)}else loginMsg=e.message}}
+  const na=LS.get('ou-newadmin');if(na&&ST){LS.set('ou-newadmin',null);setTimeout(()=>ask(`Сайт активовано! Ваш код адміністратора: ${na}. Запишіть його — він потрібен для входу з інших пристроїв. Він також є у вашій таблиці на аркуші «Налаштування».`,['Зрозуміло']),300)}
+  render();setTimeout(poll,8000);
+})();
+}
+</script>
+</body>
+</html>
